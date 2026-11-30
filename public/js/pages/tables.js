@@ -1,0 +1,213 @@
+import { store } from '../store.js';
+import { openCheckout } from '../checkout.js';
+import {
+  $, $$, escapeHtml, money, pageHeader, toast, loading, modal, confirmDialog,
+  statusLabel, statusClass, timeAgo, emptyState, copyText,
+} from '../ui.js';
+
+function menuUrl(slug, token) {
+  const local = ['localhost', '127.0.0.1', ''].includes(location.hostname);
+  return local
+    ? `${location.origin}${location.pathname.replace(/[^/]*$/, '')}cliente.html?slug=${encodeURIComponent(slug)}&mesa=${encodeURIComponent(token)}`
+    : `${location.origin}/menu/${encodeURIComponent(slug)}/${encodeURIComponent(token)}`;
+}
+
+function renderQr(container, text) {
+  container.innerHTML = '';
+  if (window.QRCode) {
+    new window.QRCode(container, {
+      text, width: 190, height: 190,
+      colorDark: '#0e1015', colorLight: '#ffffff',
+      correctLevel: window.QRCode.CorrectLevel.M,
+    });
+  } else {
+    // No se envía el token a servicios QR de terceros. Añade una librería QR self-hosted si necesitas imagen.
+    const p = document.createElement('p');
+    p.className = 'form-hint';
+    p.textContent = 'Librería QR no cargada. Usa “Copiar enlace” o “Abrir carta”. No se envía el token a terceros.';
+    container.appendChild(p);
+  }
+}
+
+export default {
+  async render(container, ctx) {
+    const restaurant = store.getRestaurant();
+    const currency = restaurant?.currency || 'USD';
+    const [tables, orders] = await Promise.all([store.getTables(), store.getOrders({ limit: 400 })]);
+    const activeOrders = orders.filter((o) => !['completed', 'cancelled'].includes(o.status));
+    const byTable = new Map();
+    for (const o of activeOrders) {
+      if (!o.tableId) continue;
+      if (!byTable.has(o.tableId)) byTable.set(o.tableId, []);
+      byTable.get(o.tableId).push(o);
+    }
+    const counts = {
+      available: tables.filter((t) => t.status === 'available').length,
+      occupied: tables.filter((t) => t.status === 'occupied').length,
+      reserved: tables.filter((t) => t.status === 'reserved').length,
+      cleaning: tables.filter((t) => t.status === 'cleaning').length,
+    };
+
+    container.innerHTML = `
+      ${pageHeader('Mesas del restaurante', 'Estado del salón en tiempo real', `
+        ${ctx.can('owner', 'admin') ? '<button class="btn btn-primary" id="newTableBtn">+ Nueva mesa</button>' : ''}
+        <button class="btn btn-secondary" id="tablesRefresh">↻ Actualizar</button>
+      `)}
+      <div class="tables-summary">
+        <div class="summary-chip"><span>Disponibles</span><strong style="color:var(--color-green)">${counts.available}</strong></div>
+        <div class="summary-chip"><span>Ocupadas</span><strong style="color:var(--color-orange)">${counts.occupied}</strong></div>
+        <div class="summary-chip"><span>Reservadas</span><strong style="color:var(--color-blue)">${counts.reserved}</strong></div>
+        <div class="summary-chip"><span>Limpiando</span><strong>${counts.cleaning}</strong></div>
+      </div>
+      <div class="tables-grid">
+        ${tables.map((t) => {
+          const tOrders = byTable.get(t.id) || [];
+          const total = tOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+          const last = tOrders[0];
+          return `<div class="table-card status-${t.status}" data-table="${t.id}">
+            <div class="table-icon-circle">${t.seats}</div>
+            <div class="table-card-number">${escapeHtml(t.name)}</div>
+            <span class="badge ${statusClass(t.status)}">${statusLabel(t.status)}</span>
+            <div class="text-muted" style="font-size:.72rem;margin-top:6px">
+              ${tOrders.length ? `${tOrders.length} pedido(s) · ${money(total, currency)}` : 'Sin pedidos abiertos'}
+            </div>
+            ${last ? `<div class="table-qr-hint">${escapeHtml(last.customerName || 'Cliente')} · ${timeAgo(last.createdAt)}</div>` : ''}
+            <div class="table-card-actions">
+              <button class="btn btn-secondary btn-sm" data-qr="${t.id}">QR</button>
+              <button class="btn btn-primary btn-sm" data-order="${t.id}">${last ? 'Ver / cobrar' : 'Nueva comanda'}</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    `;
+
+    const openTable = (table) => {
+      const tOrders = byTable.get(table.id) || [];
+      const latest = tOrders[0];
+      const body = `
+        <div class="settings-row"><span class="label">Estado</span><span class="badge ${statusClass(table.status)}">${statusLabel(table.status)}</span></div>
+        <div class="settings-row"><span class="label">Capacidad</span><span class="value">${table.seats} personas</span></div>
+        <div class="settings-row"><span class="label">Pedidos abiertos</span><span class="value">${tOrders.length}</span></div>
+        ${latest ? `
+          <div class="panel-head" style="margin-top:18px"><h3 class="panel-title">Pedido #${latest.orderNumber}</h3><span class="badge ${statusClass(latest.status)}">${statusLabel(latest.status)}</span></div>
+          <div class="mini-list">
+            ${(latest.items || []).map((i) => `<div class="mini-list-row"><span class="left">${i.quantity}× ${escapeHtml(i.productName)}</span><strong>${money(i.unitPrice * i.quantity, currency)}</strong></div>`).join('')}
+          </div>
+          <div class="settings-row" style="margin-top:8px"><span class="label">Total</span><span class="value" style="font-size:1.1rem">${money(latest.total, currency)}</span></div>
+          <div class="settings-row"><span class="label">Pago</span><span class="badge ${statusClass(latest.paymentStatus)}">${statusLabel(latest.paymentStatus)}</span></div>
+          <div class="settings-row"><span class="label">Creado</span><span class="value">${timeAgo(latest.createdAt)}</span></div>
+        ` : '<p class="confirm-text" style="margin-top:16px">Esta mesa no tiene pedidos abiertos.</p>'}
+      `;
+      const footer = `
+        <button class="btn btn-secondary" data-modal-close>Cerrar</button>
+        ${latest ? `<button class="btn btn-secondary" id="tableQrBtn">Ver QR</button>
+                    <button class="btn btn-success" id="tableCheckout">Cobrar ${money(latest.total, currency)}</button>` : ''}
+        <button class="btn btn-primary" id="tableNewOrder">${latest ? 'Nueva comanda' : 'Abrir comanda'}</button>
+      `;
+      const overlay = modal.open({ title: table.name, body, footer, size: 'md' });
+      overlay.querySelector('#tableNewOrder')?.addEventListener('click', () => {
+        modal.close();
+        localStorage.setItem(`rp_pos_table_${restaurant.id}`, table.id);
+        ctx.navigate('pos');
+      });
+      overlay.querySelector('#tableQrBtn')?.addEventListener('click', () => { modal.close(); showQr(table); });
+      overlay.querySelector('#tableCheckout')?.addEventListener('click', async () => {
+        modal.close();
+        loading(true);
+        try {
+          const order = await store.getOrder(latest.id);
+          await openCheckout(order, { currency, onDone: () => ctx.refresh() });
+        } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+      });
+    };
+
+    const showQr = (table) => {
+      const url = menuUrl(restaurant.slug, table.qrToken);
+      const body = `
+        <div class="qr-wrap">
+          <div class="qr-box" id="tableQrCanvas"></div>
+          <div class="qr-copy">
+            <p class="text-muted" style="font-size:.82rem">El cliente escanea este código y pide desde su celular. El pedido entra directo a cocina y a esta mesa.</p>
+            <code id="qrUrl">${escapeHtml(url)}</code>
+            <div class="flex gap-1" style="flex-wrap:wrap">
+              <button class="btn btn-primary btn-sm" id="copyQrLink">Copiar enlace</button>
+              <a class="btn btn-secondary btn-sm" href="${escapeHtml(url)}" target="_blank" rel="noopener">Abrir carta</a>
+              ${ctx.can('owner', 'admin') ? '<button class="btn btn-secondary btn-sm" id="regenToken">Regenerar QR</button>' : ''}
+            </div>
+            <p class="form-hint">Si regeneras el QR, el código anterior deja de funcionar.</p>
+          </div>
+        </div>`;
+      const overlay = modal.open({ title: `QR · ${table.name}`, body, size: 'md' });
+      renderQr(overlay.querySelector('#tableQrCanvas'), url);
+      overlay.querySelector('#copyQrLink').addEventListener('click', async () => {
+        await copyText(url);
+        toast('Enlace copiado', 'success');
+      });
+      overlay.querySelector('#regenToken')?.addEventListener('click', async () => {
+        const ok = await confirmDialog('Regenerar QR', 'El código actual dejará de funcionar. ¿Continuar?', 'Regenerar', true);
+        if (!ok) return;
+        try {
+          loading(true);
+          const token = await store.regenerateTableToken(table.id);
+          toast('Nuevo QR generado', 'success');
+          modal.close();
+          ctx.refresh();
+          setTimeout(() => showQr({ ...table, qrToken: token }), 250);
+        } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+      });
+    };
+
+    const openNewTable = () => {
+      modal.open({
+        title: 'Nueva mesa',
+        size: 'sm',
+        body: `<form id="newTableForm" class="form-grid">
+          <div class="form-group" style="margin:0"><label class="form-label">Número</label><input class="form-input plain" name="number" type="number" min="1" required value="${tables.length + 1}"></div>
+          <div class="form-group" style="margin:0"><label class="form-label">Capacidad</label><input class="form-input plain" name="seats" type="number" min="1" value="4" required></div>
+          <div class="form-group full" style="margin:0"><label class="form-label">Nombre</label><input class="form-input plain" name="name" placeholder="Mesa 11, Terraza 2…" value="Mesa ${tables.length + 1}"></div>
+        </form>`,
+        footer: `<button class="btn btn-secondary" data-modal-close>Cancelar</button><button class="btn btn-primary" id="saveTable">Crear mesa</button>`,
+      });
+      $('#saveTable').addEventListener('click', async () => {
+        const form = $('#newTableForm');
+        if (!form.reportValidity()) return;
+        const data = Object.fromEntries(new FormData(form).entries());
+        try {
+          loading(true);
+          await store.createTable(data);
+          modal.close();
+          toast('Mesa creada', 'success');
+          ctx.refresh();
+        } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+      });
+    };
+
+    container.onclick = (e) => {
+      const qrBtn = e.target.closest('[data-qr]');
+      const orderBtn = e.target.closest('[data-order]');
+      const card = e.target.closest('[data-table]');
+      if (qrBtn) {
+        const table = tables.find((t) => t.id === qrBtn.dataset.qr);
+        if (table) showQr(table);
+        return;
+      }
+      if (orderBtn) {
+        const table = tables.find((t) => t.id === orderBtn.dataset.order);
+        if (table) openTable(table);
+        return;
+      }
+      if (card) {
+        const table = tables.find((t) => t.id === card.dataset.table);
+        if (table) openTable(table);
+      }
+    };
+
+    $('#tablesRefresh').addEventListener('click', () => ctx.refresh());
+    $('#newTableBtn')?.addEventListener('click', openNewTable);
+
+    return () => {};
+  },
+};

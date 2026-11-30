@@ -1,0 +1,80 @@
+import { store } from '../store.js';
+import {
+  $, $$, escapeHtml, pageHeader, toast, loading, timeAgo, statusLabel,
+  statusClass, emptyState,
+} from '../ui.js';
+
+export default {
+  async render(container, ctx) {
+    const calls = await store.getWaiterCalls();
+    let filter = 'pending';
+
+    const render = () => {
+      const visible = filter === 'all' ? calls : calls.filter((c) => c.status === filter);
+      const pending = calls.filter((c) => c.status === 'pending').length;
+      const attending = calls.filter((c) => c.status === 'attending').length;
+      const resolved = calls.filter((c) => c.status === 'resolved').length;
+
+      container.innerHTML = `
+        ${pageHeader('Llamados del salón', 'Clientes que necesitan asistencia', `
+          <button class="btn btn-secondary" id="callsRefresh">↻ Actualizar</button>
+        `)}
+        <div class="tables-summary">
+          <div class="summary-chip"><span>Pendientes</span><strong style="color:var(--color-orange)">${pending}</strong></div>
+          <div class="summary-chip"><span>Atendiendo</span><strong style="color:var(--color-blue)">${attending}</strong></div>
+          <div class="summary-chip"><span>Resueltos</span><strong style="color:var(--color-green)">${resolved}</strong></div>
+          <div class="summary-chip"><span>Total</span><strong>${calls.length}</strong></div>
+        </div>
+        <div class="toolbar">
+          <div class="filter-pills">
+            ${[['pending','Pendientes'],['attending','Atendiendo'],['resolved','Resueltos'],['all','Todos']].map(([v,l]) => `<button class="filter-pill ${filter === v ? 'active' : ''}" data-filter="${v}">${l}</button>`).join('')}
+          </div>
+        </div>
+        ${visible.length ? `<div class="calls-grid">
+          ${visible.map((c) => `<div class="call-card ${c.status}">
+            <div class="call-card-head">
+              <div><strong>${escapeHtml(c.table?.name || 'Mesa')}</strong><div class="text-muted" style="font-size:.75rem">${escapeHtml(c.reason)}</div></div>
+              <span class="badge ${statusClass(c.status)}">${statusLabel(c.status)}</span>
+            </div>
+            <p>${c.status === 'pending' ? 'El cliente está esperando atención.' : c.status === 'attending' ? 'Un mesero ya está atendiendo el llamado.' : `Resuelto ${timeAgo(c.resolvedAt)}.`}</p>
+            <div class="text-muted" style="font-size:.72rem">Creado ${timeAgo(c.createdAt)}</div>
+            <div class="call-card-foot">
+              ${c.status === 'pending' ? `<button class="btn btn-primary btn-sm" data-attend="${c.id}">Atender</button>` : ''}
+              ${c.status !== 'resolved' ? `<button class="btn btn-success btn-sm" data-resolve="${c.id}">Resolver</button>` : ''}
+              <button class="btn btn-secondary btn-sm" data-table="${c.tableId || ''}">Ver mesa</button>
+            </div>
+          </div>`).join('')}
+        </div>` : emptyState('🔔', 'Sin llamados', 'Los llamados de los clientes aparecerán aquí en tiempo real.')}
+      `;
+
+      $$('[data-filter]').forEach((btn) => btn.addEventListener('click', () => { filter = btn.dataset.filter; render(); }));
+      $('#callsRefresh').addEventListener('click', () => ctx.refresh());
+    };
+
+    render();
+
+    container.onclick = async (e) => {
+      const attend = e.target.closest('[data-attend]');
+      const resolve = e.target.closest('[data-resolve]');
+      const table = e.target.closest('[data-table]');
+      try {
+        if (attend) {
+          loading(true);
+          await store.updateWaiterCall(attend.dataset.attend, 'attending');
+          toast('Llamado en atención', 'success');
+          ctx.refresh();
+        } else if (resolve) {
+          loading(true);
+          await store.updateWaiterCall(resolve.dataset.resolve, 'resolved');
+          toast('Llamado resuelto', 'success');
+          ctx.refresh();
+        } else if (table && table.dataset.table) {
+          ctx.navigate('tables');
+        }
+      } catch (err) { toast(err.message, 'error'); }
+      finally { loading(false); }
+    };
+
+    return () => {};
+  },
+};

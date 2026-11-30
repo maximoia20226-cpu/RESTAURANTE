@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Carta digital · Restaurant Pro</title>
+  <meta name="theme-color" content="#f59e0b">
+  <meta name="description" content="Pide desde tu mesa, sigue tu comanda y paga sin esperar.">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/public/img/logo.svg">
+  <link rel="stylesheet" href="/public/css/style.css">
+  <link rel="stylesheet" href="/public/css/cliente.css">
+  <link rel="stylesheet" href="/public/css/app.css">
+  <link rel="stylesheet" href="/public/css/cliente-v2.css">
+  <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+</head>
+<body class="client-body">
+
+  <header class="client-header client-header-v2">
+    <div class="client-brand">
+      <img id="clientLogo" src="/public/img/logo.svg" alt="Restaurant Pro">
+      <div>
+        <strong id="clientRestaurantName">Restaurant Pro</strong>
+        <small id="clientRestaurantSub">Carta digital</small>
+      </div>
+    </div>
+    <div class="client-header-actions">
+      <button class="client-icon-btn" id="trackOrderBtn" title="Ver mi pedido" hidden>📦</button>
+      <button class="client-icon-btn" id="callWaiterBtn" title="Llamar al mesero">🔔</button>
+      <button class="client-icon-btn" id="billBtn" title="Pedir la cuenta">🧾</button>
+      <span class="table-pill" id="clientTableBadge">Mesa —</span>
+    </div>
+  </header>
+
+  <main id="clientApp">
+    <!-- CARTA -->
+    <section id="menuView">
+      <div class="client-hero">
+        <div>
+          <span class="client-kicker">Bienvenido</span>
+          <h1 id="clientHeroTitle">¿Qué te provoca hoy?</h1>
+          <p>Pide desde tu mesa. La cocina recibe tu comanda al instante.</p>
+        </div>
+        <div class="client-hero-badge" id="clientHeroBadge">✨ Carta 4D</div>
+      </div>
+
+      <div class="client-search-wrap">
+        <div class="client-search">
+          <span>🔎</span>
+          <input id="clientSearch" type="search" placeholder="Buscar en la carta…" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="client-categories" id="clientCategories"></div>
+
+      <section id="featuredSection" class="client-section" hidden>
+        <div class="client-section-head"><h2>Recomendado para ti</h2><span>Los favoritos de la casa</span></div>
+        <div class="client-featured" id="clientFeatured"></div>
+      </section>
+
+      <section class="client-section">
+        <div class="client-section-head"><h2 id="clientMenuTitle">Nuestra carta</h2><span id="clientMenuCount"></span></div>
+        <div class="client-dishes-grid" id="clientDishes"></div>
+      </section>
+    </section>
+
+    <!-- SEGUIMIENTO -->
+    <section id="trackerView" class="order-tracker-screen" hidden>
+      <div class="tracker-top">
+        <button class="client-back-btn" id="backToMenu">← Volver a la carta</button>
+        <span class="badge" id="trackerStatusBadge">—</span>
+      </div>
+      <div class="tracker-hero">
+        <div class="tracker-icon" id="trackerIcon">👨‍🍳</div>
+        <h1 id="trackerTitle">Preparando tu pedido</h1>
+        <p id="trackerSubtitle">Te avisaremos cuando esté listo.</p>
+        <div class="tracker-order-pill" id="trackerOrderPill">Pedido #—</div>
+      </div>
+
+      <div class="tracker-card">
+        <div class="timeline" id="trackerTimeline"></div>
+      </div>
+
+      <div class="tracker-card">
+        <div class="client-section-head"><h2>Tu pedido</h2><span id="trackerTotal">—</span></div>
+        <div id="trackerItems" class="tracker-items"></div>
+        <div class="tracker-summary" id="trackerSummary"></div>
+      </div>
+
+      <div class="tracker-actions">
+        <button class="btn btn-secondary" id="trackerCallWaiter">🔔 Llamar al mesero</button>
+        <button class="btn btn-secondary" id="trackerRequestBill">🧾 Pedir la cuenta</button>
+      </div>
+
+      <div class="tracker-card" id="paymentCard">
+        <div class="client-section-head"><h2>Pago</h2><span id="paymentStatusBadge" class="badge badge-orange">Sin pagar</span></div>
+        <p class="text-muted" style="font-size:.82rem" id="paymentHelp">Puedes pagar en línea o solicitar la cuenta al mesero.</p>
+        <div class="tracker-actions" style="margin-top:12px">
+          <button class="btn btn-success" id="payOnlineBtn">💳 Pagar en línea</button>
+          <button class="btn btn-secondary" id="splitBillBtn">👥 Dividir cuenta</button>
+        </div>
+      </div>
+
+      <div class="tracker-card" id="reviewCard" hidden>
+        <div class="client-section-head"><h2>¿Cómo estuvo todo?</h2><span>Tu opinión nos ayuda</span></div>
+        <div class="review-stars" id="reviewStars">
+          <button data-star="1">★</button><button data-star="2">★</button><button data-star="3">★</button><button data-star="4">★</button><button data-star="5">★</button>
+        </div>
+        <textarea id="reviewComment" class="form-textarea" placeholder="Cuéntanos qué te gustó…" style="margin-top:10px"></textarea>
+        <button class="btn btn-primary w-full mt-2" id="submitReviewBtn">Enviar reseña</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- BARRA DEL CARRITO -->
+  <div class="client-cart-bar" id="clientCartBar">
+    <div class="cart-bar-info">
+      <span class="cart-bar-count" id="clientCartCount">0 productos</span>
+      <span class="cart-bar-total" id="clientCartTotal">$0.00</span>
+    </div>
+    <button class="btn-view-order" id="viewCartBtn">Ver pedido</button>
+  </div>
+
+  <!-- BOTTOM SHEET -->
+  <div class="client-sheet" id="clientSheet">
+    <div class="sheet-content" id="clientSheetContent"></div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastContainer" class="toast-container"></div>
+  <div id="globalLoader" class="global-loader" hidden><div class="loader-spinner"></div><span>Cargando…</span></div>
+
+  <script type="module" src="/public/js/cliente.js"></script>
+</body>
+</html>

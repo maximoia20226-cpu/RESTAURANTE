@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Restaurant Pro - Panel de Gestión</title>
+  <meta name="description" content="Sistema de gestión gastronómica con carta QR, cocina en vivo, pagos y reseñas.">
+  <meta name="theme-color" content="#f59e0b">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/public/img/logo.svg">
+  <link rel="stylesheet" href="/public/css/style.css">
+  <link rel="stylesheet" href="/public/css/app.css">
+</head>
+<body>
+
+<!-- ============================================================
+     LOGIN
+     ============================================================ -->
+<div id="loginScreen" class="login-wrapper">
+  <div class="login-hero">
+    <div class="login-hero-brand">
+      <img src="/public/img/logo.svg" alt="Restaurant Pro" style="height:48px;">
+    </div>
+    <div class="login-hero-content">
+      <h1>Tu restaurante, <span>en tiempo real</span></h1>
+      <p>Carta QR, cocina, mesas, pagos y reseñas en un solo lugar.</p>
+      <div class="login-feature-list">
+        <span>✓ Pedidos desde el celular</span>
+        <span>✓ Cocina sincronizada</span>
+        <span>✓ Pagos divididos</span>
+        <span>✓ Reportes reales</span>
+      </div>
+    </div>
+    <div class="login-hero-footer">© <span id="loginYear"></span> Restaurant Pro</div>
+  </div>
+
+  <div class="login-form-side">
+    <div class="login-card">
+      <div class="login-card-header">
+        <h2>Bienvenido</h2>
+        <p id="loginSubtitle">Inicia sesión en tu restaurante</p>
+      </div>
+
+      <div id="loginError" class="login-alert login-alert-error" hidden></div>
+      <div id="loginInfo" class="login-alert login-alert-info" hidden></div>
+
+      <form id="loginForm" autocomplete="on">
+        <div class="form-group">
+          <label class="form-label" for="loginEmail">Correo electrónico</label>
+          <div class="input-with-icon">
+            <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M4 4h16v16H4z"/><path d="m4 6 8 6 8-6"/></svg>
+            <input id="loginEmail" class="form-input" type="email" placeholder="admin@restaurantpro.app" autocomplete="email" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="loginPassword">Contraseña</label>
+          <div class="input-with-icon">
+            <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <input id="loginPassword" class="form-input" type="password" placeholder="••••••••" autocomplete="current-password" required>
+          </div>
+        </div>
+
+        <div class="form-options">
+          <label class="checkbox-label"><input type="checkbox" id="rememberMe" checked><span>Recordarme</span></label>
+          <a href="#" class="forgot-link" id="forgotLink">¿Olvidaste tu contraseña?</a>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-login" id="loginBtn">Ingresar</button>
+      </form>
+
+      <div class="login-divider"><span>o</span></div>
+
+      <button type="button" class="btn btn-secondary btn-login" id="demoLoginBtn">
+        Entrar en modo demostración
+      </button>
+
+      <p class="login-help">
+        En modo demo los datos se guardan en tu navegador. Con Supabase configurado,
+        usa el usuario que creaste en Authentication.
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     APP
+     ============================================================ -->
+<div id="appShell" class="app-container" hidden>
+  <aside class="app-sidebar" id="appSidebar">
+    <div class="sidebar-header">
+      <a href="#dashboard" class="sidebar-brand">
+        <img src="/public/img/logo.svg" alt="Restaurant Pro" class="sidebar-logo">
+        <div>
+          <strong>Restaurant Pro</strong>
+          <small>Gestión inteligente</small>
+        </div>
+      </a>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Operación</div>
+      <a href="#dashboard" class="nav-item" data-page="dashboard" data-roles="owner,admin,waiter,cashier,kitchen">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
+        <span>Dashboard</span>
+      </a>
+      <a href="#pos" class="nav-item" data-page="pos" data-roles="owner,admin,waiter,cashier">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h0M2 10h20"/></svg></span>
+        <span>Punto de venta</span>
+      </a>
+      <a href="#tables" class="nav-item" data-page="tables" data-roles="owner,admin,waiter,cashier">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></span>
+        <span>Mesas</span>
+      </a>
+      <a href="#kitchen" class="nav-item" data-page="kitchen" data-roles="owner,admin,waiter,cashier,kitchen">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M6 13a4 4 0 1 1 4-4v8a4 4 0 1 1-4-4Z"/><path d="M14 17a4 4 0 1 1 4-4v4"/></svg></span>
+        <span>Cocina <span class="nav-badge" id="kitchenBadge" hidden>0</span></span>
+      </a>
+      <a href="#calls" class="nav-item" data-page="calls" data-roles="owner,admin,waiter,cashier">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></span>
+        <span>Llamados <span class="nav-badge" id="callsBadge" hidden>0</span></span>
+      </a>
+
+      <div class="nav-section-label">Gestión</div>
+      <a href="#menu" class="nav-item" data-page="menu" data-roles="owner,admin">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg></span>
+        <span>Carta / Menú</span>
+      </a>
+      <a href="#reviews" class="nav-item" data-page="reviews" data-roles="owner,admin,waiter">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6-5.4-2.9-5.4 2.9 1-6L3.2 9.4l6.1-.9Z"/></svg></span>
+        <span>Reseñas</span>
+      </a>
+      <a href="#inventory" class="nav-item" data-page="inventory" data-roles="owner,admin,cashier,kitchen">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>
+        <span>Inventario</span>
+      </a>
+      <a href="#purchases" class="nav-item" data-page="purchases" data-roles="owner,admin,cashier">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M6 2 3 6v14h18V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg></span>
+        <span>Compras</span>
+      </a>
+      <a href="#reports" class="nav-item" data-page="reports" data-roles="owner,admin,cashier">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+        <span>Reportes</span>
+      </a>
+
+      <div class="nav-section-label">Sistema</div>
+      <a href="#users" class="nav-item" data-page="users" data-roles="owner,admin">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+        <span>Usuarios y ajustes</span>
+      </a>
+      <a href="cliente.html" target="_blank" class="nav-item" data-roles="owner,admin,waiter,cashier,kitchen">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 19h2v2h-2z"/></svg></span>
+        <span>Carta del cliente</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="nav-item logout" id="logoutBtn">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg></span>
+        <span>Cerrar sesión</span>
+      </button>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <header class="app-topbar">
+      <div class="topbar-left">
+        <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Abrir menú">☰</button>
+        <div class="topbar-search">
+          <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="globalSearch" type="search" placeholder="Buscar pedido, mesa o producto…">
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="restaurantSwitcher" class="restaurant-switcher"></div>
+
+        <button class="icon-btn" id="notifBtn" title="Notificaciones">
+          <svg viewBox="0 0 24 24" width="19" height="19" stroke="currentColor" stroke-width="2" fill="none"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+          <span class="notif-dot" id="notifDot" hidden></span>
+        </button>
+
+        <div class="topbar-user" id="userMenuBtn">
+          <div class="user-info">
+            <span class="greeting" id="userGreeting">Hola,</span>
+            <span class="name" id="userName">Usuario</span>
+          </div>
+          <div class="user-avatar" id="userAvatar">RP</div>
+        </div>
+      </div>
+
+      <div id="notifPanel" class="notif-panel" hidden>
+        <div class="notif-panel-head"><strong>Notificaciones</strong><button id="notifClose" class="icon-btn small">×</button></div>
+        <div id="notifList" class="notif-list"></div>
+      </div>
+    </header>
+
+    <main id="pageContent" class="page-content"></main>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toastContainer" class="toast-container"></div>
+<div id="globalLoader" class="global-loader" hidden><div class="loader-spinner"></div><span>Cargando…</span></div>
+
+<script src="/public/js/charts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
+<script type="module" src="/public/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1343 @@
+﻿import { CONFIG, useDemoMode } from './config.js';
+import { getSupabase } from './supabase-client.js';
+
+const DEMO_KEY = 'rp_v2_demo_db_v2';
+const SESSION_KEY = 'rp_v2_demo_session';
+const RESTAURANT_KEY = 'rp_v2_restaurant_id';
+
+const listeners = new Set();
+let realtimeChannel = null;
+
+function emit(event = 'change', detail = {}) {
+  for (const fn of listeners) {
+    try { fn({ event, detail }); } catch (err) { console.error(err); }
+  }
+}
+
+function uid() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  return 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+function round2(n) {
+  return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function minutesAgo(n) {
+  return new Date(Date.now() - n * 60000).toISOString();
+}
+
+function camelKey(key) {
+  return key.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+}
+
+function toCamel(value) {
+  if (Array.isArray(value)) return value.map(toCamel);
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[camelKey(k)] = toCamel(v);
+    return out;
+  }
+  return value;
+}
+
+function safeJson(value) {
+  try { return JSON.parse(value); } catch { return null; }
+}
+
+/* ============================================================
+   DEMO DATA
+   ============================================================ */
+function createDemoData() {
+  const restaurantId = 'demo-restaurant';
+  const categories = [
+    { id: 'cat-entradas', restaurantId, name: 'Entradas', icon: '🥗', sortOrder: 1, active: true },
+    { id: 'cat-pizzas', restaurantId, name: 'Pizzas', icon: '🍕', sortOrder: 2, active: true },
+    { id: 'cat-burgers', restaurantId, name: 'Hamburguesas', icon: '🍔', sortOrder: 3, active: true },
+    { id: 'cat-pastas', restaurantId, name: 'Pastas', icon: '🍝', sortOrder: 4, active: true },
+    { id: 'cat-carnes', restaurantId, name: 'Carnes', icon: '🥩', sortOrder: 5, active: true },
+    { id: 'cat-bebidas', restaurantId, name: 'Bebidas', icon: '🥤', sortOrder: 6, active: true },
+    { id: 'cat-postres', restaurantId, name: 'Postres', icon: '🍰', sortOrder: 7, active: true },
+  ];
+
+  const products = [
+    { id: 'prod-pizza', restaurantId, categoryId: 'cat-pizzas', name: 'Pizza Especial', description: 'Salsa casera, mozzarella fresca y pepperoni artesanal.', price: 12, cost: 4.2, imageUrl: '/public/img/pizza.svg', modelUrl: null, videoUrl: null, ingredients: ['masa artesanal', 'mozzarella', 'pepperoni'], allergens: ['gluten', 'lactosa'], isAvailable: true, isFeatured: true, prepTime: 18, tags: ['popular', 'italiana'], sortOrder: 1 },
+    { id: 'prod-burger', restaurantId, categoryId: 'cat-burgers', name: 'Hamburguesa Clásica', description: '200g de res premium, cheddar y pan brioche.', price: 10, cost: 3.5, imageUrl: '/public/img/burger.svg', modelUrl: null, videoUrl: null, ingredients: ['res 200g', 'cheddar', 'pan brioche'], allergens: ['gluten', 'lactosa'], isAvailable: true, isFeatured: true, prepTime: 15, tags: ['popular', 'parrilla'], sortOrder: 2 },
+    { id: 'prod-pasta', restaurantId, categoryId: 'cat-pastas', name: 'Pasta Alfredo', description: 'Fettuccine en crema de parmesano y hierbas finas.', price: 11, cost: 3.1, imageUrl: '/public/img/pasta.svg', modelUrl: null, videoUrl: null, ingredients: ['fettuccine', 'crema', 'parmesano'], allergens: ['gluten', 'lactosa'], isAvailable: true, isFeatured: false, prepTime: 16, tags: ['italiana'], sortOrder: 3 },
+    { id: 'prod-salad', restaurantId, categoryId: 'cat-entradas', name: 'Ensalada César', description: 'Lechuga romana, crutones dorados y parmesano.', price: 8.5, cost: 2.4, imageUrl: '/public/img/ensalada.svg', modelUrl: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/Avocado/glTF-Binary/Avocado.glb', videoUrl: null, ingredients: ['lechuga romana', 'crutones', 'parmesano'], allergens: ['gluten', 'lactosa'], isAvailable: true, isFeatured: true, prepTime: 8, tags: ['ligera', '4d'], sortOrder: 4 },
+    { id: 'prod-pollo', restaurantId, categoryId: 'cat-carnes', name: 'Pollo a la Brasa', description: 'Pollo marinado con especias, papas rústicas y ensalada.', price: 14.5, cost: 5, imageUrl: '/public/img/pollo.svg', modelUrl: null, videoUrl: null, ingredients: ['pollo', 'papas', 'especias'], allergens: [], isAvailable: true, isFeatured: true, prepTime: 25, tags: ['parrilla', 'familiar'], sortOrder: 5 },
+    { id: 'prod-tiramisu', restaurantId, categoryId: 'cat-postres', name: 'Tiramisú', description: 'Clásico italiano con café, mascarpone y cacao.', price: 6, cost: 1.8, imageUrl: '/public/img/tiramisu.svg', modelUrl: null, videoUrl: null, ingredients: ['mascarpone', 'café', 'cacao'], allergens: ['gluten', 'lactosa', 'huevo'], isAvailable: true, isFeatured: false, prepTime: 5, tags: ['dulce'], sortOrder: 6 },
+    { id: 'prod-refresco', restaurantId, categoryId: 'cat-bebidas', name: 'Refresco de la Casa', description: 'Limón, hierbabuena y soda, servido bien frío.', price: 3.5, cost: 0.7, imageUrl: '/public/img/refresco.svg', modelUrl: null, videoUrl: null, ingredients: ['limón', 'hierbabuena', 'soda'], allergens: [], isAvailable: true, isFeatured: false, prepTime: 3, tags: ['frío'], sortOrder: 7 },
+    { id: 'prod-cerveza', restaurantId, categoryId: 'cat-bebidas', name: 'Cerveza Artesanal', description: 'Lager local de 330 ml.', price: 5, cost: 1.5, imageUrl: '/public/img/cerveza.svg', modelUrl: null, videoUrl: null, ingredients: ['cebada', 'lúpulo'], allergens: ['gluten'], isAvailable: true, isFeatured: false, prepTime: 2, tags: ['frío', 'alcohol'], sortOrder: 8 },
+    { id: 'prod-alitas', restaurantId, categoryId: 'cat-entradas', name: 'Alitas BBQ', description: 'Alitas glaseadas con salsa BBQ y dip de la casa.', price: 9, cost: 2.9, imageUrl: '/public/img/pollo.svg', modelUrl: null, videoUrl: null, ingredients: ['alitas', 'salsa bbq', 'miel'], allergens: [], isAvailable: true, isFeatured: false, prepTime: 14, tags: ['para compartir'], sortOrder: 9 },
+    { id: 'prod-margarita', restaurantId, categoryId: 'cat-pizzas', name: 'Pizza Margarita', description: 'Tomate San Marzano, mozzarella y albahaca fresca.', price: 10.5, cost: 3, imageUrl: '/public/img/pizza.svg', modelUrl: null, videoUrl: null, ingredients: ['masa', 'tomate', 'mozzarella', 'albahaca'], allergens: ['gluten', 'lactosa'], isAvailable: true, isFeatured: false, prepTime: 16, tags: ['vegetariana'], sortOrder: 10 },
+  ];
+
+  const tables = Array.from({ length: 10 }, (_, i) => ({
+    id: `table-${i + 1}`,
+    restaurantId,
+    number: i + 1,
+    name: i === 8 ? 'Barra 1' : i === 9 ? 'Terraza 1' : `Mesa ${i + 1}`,
+    seats: [4, 4, 2, 6, 4, 2, 8, 4, 2, 4][i],
+    status: 'available',
+    qrToken: `demo-token-${i + 1}`,
+    currentOrderId: null,
+    occupiedSince: null,
+    positionX: 0,
+    positionY: 0,
+    active: true,
+  }));
+
+  const orders = [
+    {
+      id: 'order-demo-1', restaurantId, orderNumber: 1001, tableId: 'table-1', sessionId: null,
+      customerName: 'Ana Torres', customerPhone: null, status: 'preparing', kitchenStatus: 'preparing',
+      paymentStatus: 'unpaid', subtotal: 22, tax: 2.64, serviceCharge: 0, tip: 0, discount: 0, total: 24.64,
+      paymentMethod: null, source: 'qr', publicToken: 'demo-public-1', notes: 'Sin cebolla en la pizza',
+      createdBy: null, createdAt: minutesAgo(12), updatedAt: minutesAgo(12), readyAt: null, paidAt: null,
+      items: [
+        { id: 'oi-1', orderId: 'order-demo-1', productId: 'prod-pizza', productName: 'Pizza Especial', unitPrice: 12, quantity: 1, notes: 'Sin cebolla', status: 'preparing' },
+        { id: 'oi-2', orderId: 'order-demo-1', productId: 'prod-refresco', productName: 'Refresco de la Casa', unitPrice: 3.5, quantity: 2, notes: null, status: 'served' },
+        { id: 'oi-3', orderId: 'order-demo-1', productId: 'prod-tiramisu', productName: 'Tiramisú', unitPrice: 6, quantity: 1, notes: null, status: 'pending' },
+      ],
+    },
+    {
+      id: 'order-demo-2', restaurantId, orderNumber: 1002, tableId: 'table-2', sessionId: null,
+      customerName: 'Carlos Ruiz', customerPhone: null, status: 'ready', kitchenStatus: 'ready',
+      paymentStatus: 'unpaid', subtotal: 14.5, tax: 1.74, serviceCharge: 0, tip: 0, discount: 0, total: 16.24,
+      paymentMethod: null, source: 'pos', publicToken: 'demo-public-2', notes: null,
+      createdBy: 'user-admin', createdAt: minutesAgo(25), updatedAt: minutesAgo(4), readyAt: minutesAgo(4), paidAt: null,
+      items: [
+        { id: 'oi-4', orderId: 'order-demo-2', productId: 'prod-pollo', productName: 'Pollo a la Brasa', unitPrice: 14.5, quantity: 1, notes: null, status: 'ready' },
+      ],
+    },
+    {
+      id: 'order-demo-3', restaurantId, orderNumber: 1003, tableId: 'table-4', sessionId: null,
+      customerName: 'Mesa 4', customerPhone: null, status: 'completed', kitchenStatus: 'served',
+      paymentStatus: 'paid', subtotal: 31, tax: 3.72, serviceCharge: 0, tip: 0, discount: 0, total: 34.72,
+      paymentMethod: 'card', source: 'pos', publicToken: 'demo-public-3', notes: null,
+      createdBy: 'user-admin', createdAt: new Date(Date.now() - 86400000).toISOString(), updatedAt: new Date(Date.now() - 86400000).toISOString(), readyAt: null, paidAt: new Date(Date.now() - 86400000).toISOString(),
+      items: [
+        { id: 'oi-5', orderId: 'order-demo-3', productId: 'prod-burger', productName: 'Hamburguesa Clásica', unitPrice: 10, quantity: 2, notes: null, status: 'served' },
+        { id: 'oi-6', orderId: 'order-demo-3', productId: 'prod-pasta', productName: 'Pasta Alfredo', unitPrice: 11, quantity: 1, notes: null, status: 'served' },
+      ],
+    },
+    {
+      id: 'order-demo-4', restaurantId, orderNumber: 1004, tableId: 'table-3', sessionId: null,
+      customerName: 'Lucía M.', customerPhone: null, status: 'pending', kitchenStatus: 'pending',
+      paymentStatus: 'unpaid', subtotal: 20, tax: 2.4, serviceCharge: 0, tip: 0, discount: 0, total: 22.4,
+      paymentMethod: null, source: 'qr', publicToken: 'demo-public-4', notes: null,
+      createdBy: null, createdAt: minutesAgo(3), updatedAt: minutesAgo(3), readyAt: null, paidAt: null,
+      items: [
+        { id: 'oi-7', orderId: 'order-demo-4', productId: 'prod-burger', productName: 'Hamburguesa Clásica', unitPrice: 10, quantity: 2, notes: 'Una sin queso', status: 'pending' },
+      ],
+    },
+  ];
+
+  tables[0].status = 'occupied'; tables[0].currentOrderId = 'order-demo-1'; tables[0].occupiedSince = minutesAgo(12);
+  tables[1].status = 'occupied'; tables[1].currentOrderId = 'order-demo-2'; tables[1].occupiedSince = minutesAgo(25);
+  tables[2].status = 'occupied'; tables[2].currentOrderId = 'order-demo-4'; tables[2].occupiedSince = minutesAgo(3);
+
+  const payments = [
+    { id: 'pay-demo-1', restaurantId, orderId: 'order-demo-3', amount: 34.72, method: 'card', status: 'completed', provider: 'manual', providerRef: null, splitLabel: null, createdAt: new Date(Date.now() - 86400000).toISOString() },
+  ];
+
+  const waiterCalls = [
+    { id: 'call-demo-1', restaurantId, tableId: 'table-2', orderId: 'order-demo-2', reason: 'Cuenta', status: 'pending', createdAt: minutesAgo(2), resolvedAt: null, resolvedBy: null },
+    { id: 'call-demo-2', restaurantId, tableId: 'table-5', orderId: null, reason: 'Asistencia', status: 'attending', createdAt: minutesAgo(7), resolvedAt: null, resolvedBy: 'user-waiter' },
+  ];
+
+  const reviews = [
+    { id: 'review-demo-1', restaurantId, orderId: 'order-demo-3', tableId: 'table-4', rating: 5, comment: 'Excelente servicio y la hamburguesa espectacular.', customerName: 'Mesa 4', createdAt: new Date(Date.now() - 86400000).toISOString() },
+    { id: 'review-demo-2', restaurantId, orderId: null, tableId: 'table-7', rating: 4, comment: 'Muy rico todo, la atención podría ser más rápida.', customerName: 'Andrea', createdAt: minutesAgo(240) },
+    { id: 'review-demo-3', restaurantId, orderId: null, tableId: 'table-9', rating: 5, comment: 'La carta 4D sorprendió a mis hijos.', customerName: 'Familia Gómez', createdAt: minutesAgo(1500) },
+  ];
+
+  const inventory = [
+    { id: 'inv-1', restaurantId, name: 'Harina', stock: 25, minStock: 10, unit: 'kg', cost: 1.2, status: 'normal', updatedAt: nowIso() },
+    { id: 'inv-2', restaurantId, name: 'Queso mozzarella', stock: 8, minStock: 5, unit: 'kg', cost: 7.5, status: 'normal', updatedAt: nowIso() },
+    { id: 'inv-3', restaurantId, name: 'Carne de res', stock: 12, minStock: 8, unit: 'kg', cost: 9.8, status: 'normal', updatedAt: nowIso() },
+    { id: 'inv-4', restaurantId, name: 'Pollo', stock: 6, minStock: 7, unit: 'kg', cost: 5.2, status: 'low', updatedAt: nowIso() },
+    { id: 'inv-5', restaurantId, name: 'Tomate', stock: 15, minStock: 6, unit: 'kg', cost: 1.8, status: 'normal', updatedAt: nowIso() },
+    { id: 'inv-6', restaurantId, name: 'Lechuga', stock: 4, minStock: 5, unit: 'kg', cost: 1.1, status: 'low', updatedAt: nowIso() },
+    { id: 'inv-7', restaurantId, name: 'Café en grano', stock: 3, minStock: 2, unit: 'kg', cost: 12, status: 'normal', updatedAt: nowIso() },
+    { id: 'inv-8', restaurantId, name: 'Cerveza artesanal', stock: 24, minStock: 12, unit: 'botellas', cost: 1.4, status: 'normal', updatedAt: nowIso() },
+  ];
+
+  const purchases = [
+    { id: 'purchase-1', restaurantId, supplier: 'Distribuidora Central', total: 245, date: new Date(Date.now() - 172800000).toISOString().slice(0, 10), status: 'received', notes: 'Reposición semanal', createdAt: minutesAgo(2880) },
+    { id: 'purchase-2', restaurantId, supplier: 'Lácteos del Valle', total: 120.5, date: new Date(Date.now() - 86400000).toISOString().slice(0, 10), status: 'pending', notes: 'Queso y crema', createdAt: minutesAgo(1440) },
+    { id: 'purchase-3', restaurantId, supplier: 'Carnes Premium', total: 380, date: new Date().toISOString().slice(0, 10), status: 'pending', notes: 'Res y pollo', createdAt: minutesAgo(180) },
+  ];
+
+  const users = [
+    { id: 'user-admin', email: 'admin@restaurantpro.app', password: 'admin123', fullName: 'Administrador Demo', role: 'owner' },
+    { id: 'user-waiter', email: 'mesero@restaurantpro.app', password: 'mesero123', fullName: 'Mesero Demo', role: 'waiter' },
+    { id: 'user-cashier', email: 'cajero@restaurantpro.app', password: 'cajero123', fullName: 'Cajero Demo', role: 'cashier' },
+    { id: 'user-kitchen', email: 'cocina@restaurantpro.app', password: 'cocina123', fullName: 'Cocinero Demo', role: 'kitchen' },
+  ];
+
+  const profiles = users.map((u) => ({ id: u.id, fullName: u.fullName, email: u.email, phone: null, avatarUrl: null }));
+  const memberships = users.map((u) => ({ id: `mem-${u.id}`, restaurantId, userId: u.id, role: u.role, active: true, createdAt: nowIso(), profile: profiles.find((p) => p.id === u.id) }));
+
+  return {
+    _version: 2,
+    restaurant: {
+      id: restaurantId,
+      name: 'Restaurant Pro Demo',
+      slug: 'demo',
+      address: 'Av. Principal 123, Ciudad',
+      phone: '+1 555 0100',
+      email: 'demo@restaurantpro.app',
+      currency: 'USD',
+      taxRate: 12,
+      serviceCharge: 0,
+      logoUrl: '/public/img/logo.svg',
+      coverUrl: null,
+      plan: 'pro',
+      commissionRate: 1.5,
+      active: true,
+      settings: { tipOptions: [0, 10, 15, 20], paymentMethods: ['cash', 'card', 'transfer', 'qr', 'online'], welcomeMessage: 'Bienvenido a Restaurant Pro' },
+      createdAt: nowIso(),
+    },
+    categories,
+    products,
+    tables,
+    orders,
+    payments,
+    waiterCalls,
+    reviews,
+    inventory,
+    purchases,
+    users,
+    profiles,
+    memberships,
+    plans: [
+      { id: 'free', name: 'Free', priceMonthly: 0, commissionRate: 3, features: ['1 local', 'Carta QR', 'Pedidos', 'Cocina'] },
+      { id: 'pro', name: 'Pro', priceMonthly: 49, commissionRate: 1.5, features: ['3 locales', 'Carta 4D', 'Pagos divididos', 'Reseñas', 'Reportes'] },
+      { id: 'business', name: 'Business', priceMonthly: 149, commissionRate: 0.5, features: ['Locales ilimitados', 'SaaS multi-local', 'API', 'Soporte prioritario'] },
+    ],
+    subscription: { restaurantId, planId: 'pro', status: 'active', currentPeriodEnd: new Date(Date.now() + 2592000000).toISOString() },
+    movements: [],
+    session: null,
+    nextOrderNumber: 1005,
+    createdAt: nowIso(),
+  };
+}
+
+function loadDemoData() {
+  const saved = safeJson(localStorage.getItem(DEMO_KEY));
+  if (saved && saved._version === 2 && saved.restaurant) {
+    if (!Array.isArray(saved.restaurants) || !saved.restaurants.length) saved.restaurants = [saved.restaurant];
+    if (!saved.restaurants.some((r) => r.id === saved.restaurant.id)) saved.restaurants.push(saved.restaurant);
+    return saved;
+  }
+  const data = createDemoData();
+  data.restaurants = [data.restaurant];
+  localStorage.setItem(DEMO_KEY, JSON.stringify(data));
+  return data;
+}
+
+function saveDemo(db) {
+  localStorage.setItem(DEMO_KEY, JSON.stringify(db));
+}
+
+function tableName(db, tableId) {
+  return db.tables.find((t) => t.id === tableId)?.name || 'Sin mesa';
+}
+
+function demoRestaurantList(db) {
+  if (Array.isArray(db.restaurants) && db.restaurants.length) return db.restaurants;
+  return db.restaurant ? [db.restaurant] : [];
+}
+
+function demoRestaurantBySlug(db, slug) {
+  return demoRestaurantList(db).find((r) => r.slug === slug) || null;
+}
+
+function demoRestaurantById(db, id) {
+  return demoRestaurantList(db).find((r) => r.id === id) || db.restaurant || null;
+}
+
+/* ============================================================
+   STORE
+   ============================================================ */
+class StoreService {
+  constructor() {
+    this.demo = useDemoMode();
+    this.db = null;
+    this.sb = null;
+    this.state = {
+      ready: false,
+      user: null,
+      profile: null,
+      restaurants: [],
+      restaurant: null,
+      membership: null,
+      subscription: null,
+    };
+  }
+
+  onChange(fn) {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  }
+
+  async init() {
+    this.demo = useDemoMode();
+    if (this.demo) {
+      this.db = loadDemoData();
+      const session = safeJson(localStorage.getItem(SESSION_KEY));
+      if (session?.userId) {
+        const user = this.db.users.find((u) => u.id === session.userId);
+        if (user) this.applyDemoSession(user, session.restaurantId);
+      }
+      window.addEventListener('storage', (e) => {
+        if (e.key === DEMO_KEY) {
+          this.db = loadDemoData();
+          this.refreshDemoContext();
+          emit('realtime', { table: 'storage' });
+        }
+      });
+      this.state.ready = true;
+      emit('ready', { demo: true });
+      return this.state;
+    }
+
+    this.sb = await getSupabase();
+    const { data: { session } } = await this.sb.auth.getSession();
+    if (session?.user) await this.loadSupabaseContext(session.user);
+    this.state.ready = true;
+    emit('ready', { demo: false });
+    return this.state;
+  }
+
+  isDemo() { return this.demo; }
+  getUser() { return this.state.user; }
+  getProfile() { return this.state.profile; }
+  getRestaurant() { return this.state.restaurant; }
+  getMembership() { return this.state.membership; }
+  getRole() { return this.state.membership?.role || null; }
+  getRestaurants() { return this.state.restaurants; }
+  getSubscription() { return this.state.subscription; }
+
+  isLoggedIn() { return Boolean(this.state.user && this.state.restaurant); }
+
+  async signIn(email, password) {
+    if (this.demo) {
+      const user = this.db.users.find((u) => u.email.toLowerCase() === String(email).toLowerCase());
+      if (!user || user.password !== password) throw new Error('Correo o contraseña incorrectos');
+      const membership = this.db.memberships.find((m) => m.userId === user.id && m.active);
+      if (!membership) throw new Error('Este usuario no tiene acceso a ningún local');
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: user.id, restaurantId: membership.restaurantId }));
+      this.applyDemoSession(user, membership.restaurantId);
+      emit('login', { demo: true });
+      return this.state;
+    }
+
+    const { data, error } = await this.sb.auth.signInWithPassword({ email, password });
+    if (error) throw new Error(this.translateAuthError(error.message));
+    await this.loadSupabaseContext(data.user);
+    if (!this.state.restaurant) {
+      await this.sb.auth.signOut();
+      throw new Error('Tu usuario no tiene un local asignado. Pide una invitación al administrador.');
+    }
+    this.subscribeRealtime();
+    emit('login', { demo: false });
+    return this.state;
+  }
+
+  async signOut() {
+    if (this.demo) {
+      localStorage.removeItem(SESSION_KEY);
+      this.state.user = null;
+      this.state.profile = null;
+      this.state.membership = null;
+      this.state.restaurant = null;
+      this.state.restaurants = [];
+      emit('logout');
+      return;
+    }
+    if (this.sb) await this.sb.auth.signOut();
+    this.state.user = null;
+    this.state.profile = null;
+    this.state.membership = null;
+    this.state.restaurant = null;
+    this.state.restaurants = [];
+    if (realtimeChannel) { this.sb.removeChannel(realtimeChannel); realtimeChannel = null; }
+    emit('logout');
+  }
+
+  async resetPassword(email) {
+    if (this.demo) return { demo: true };
+    const { error } = await this.sb.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password.html`,
+    });
+    if (error) throw new Error(error.message);
+    return { demo: false };
+  }
+
+  async updatePassword(newPassword) {
+    if (this.demo) throw new Error('Modo demo no tiene recuperación por correo');
+    if (!newPassword || newPassword.length < 12 || newPassword.length > 200) throw new Error('Contraseña inválida (12-200 caracteres)');
+    const { error } = await this.sb.auth.updateUser({ password: newPassword });
+    if (error) throw new Error(error.message);
+    // Cerrar otras sesiones tras cambio de contraseña si la versión soporta signOut({scope:'others'}).
+    try { await this.sb.auth.signOut({ scope: 'others' }); } catch { /* noop */ }
+    return { ok: true };
+  }
+
+  translateAuthError(message) {
+    const map = {
+      'Invalid login credentials': 'Correo o contraseña incorrectos',
+      'Email not confirmed': 'Debes confirmar tu correo antes de entrar',
+      'Too many requests': 'Demasiados intentos. Espera un momento.',
+    };
+    return map[message] || message;
+  }
+
+  applyDemoSession(user, restaurantId) {
+    if (!Array.isArray(this.db.restaurants) || !this.db.restaurants.length) {
+      this.db.restaurants = [this.db.restaurant];
+    }
+    const restaurant = this.db.restaurants.find((r) => r.id === restaurantId)
+      || this.db.restaurant
+      || this.db.restaurants[0];
+    this.db.restaurant = restaurant;
+
+    const mine = this.db.memberships.filter((m) => m.userId === user.id && m.active);
+    const membership = mine.find((m) => m.restaurantId === restaurant.id) || mine[0] || null;
+    const restaurants = this.db.restaurants
+      .filter((r) => mine.some((m) => m.restaurantId === r.id))
+      .map((r) => ({ ...r, role: mine.find((m) => m.restaurantId === r.id)?.role || 'waiter' }));
+
+    this.state.user = { id: user.id, email: user.email };
+    this.state.profile = this.db.profiles.find((p) => p.id === user.id) || { id: user.id, fullName: user.fullName, email: user.email };
+    this.state.restaurant = restaurant;
+    this.state.restaurants = restaurants.length ? restaurants : [{ ...restaurant, role: membership?.role || 'waiter' }];
+    this.state.membership = membership;
+    this.state.subscription = this.db.subscription;
+  }
+
+  refreshDemoContext() {
+    const session = safeJson(localStorage.getItem(SESSION_KEY));
+    if (!session?.userId) return;
+    const user = this.db.users.find((u) => u.id === session.userId);
+    if (user) this.applyDemoSession(user, session.restaurantId);
+  }
+
+  async loadSupabaseContext(user) {
+    const [{ data: profile }, { data: memberships }] = await Promise.all([
+      this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+      this.sb.from('memberships').select('*, restaurants(*)').eq('user_id', user.id).eq('active', true),
+    ]);
+
+    const restaurants = (memberships || []).filter((m) => m.restaurants).map((m) => ({
+      ...toCamel(m.restaurants),
+      role: m.role,
+      membershipId: m.id,
+    }));
+
+    const savedId = localStorage.getItem(RESTAURANT_KEY);
+    const chosen = restaurants.find((r) => r.id === savedId) || restaurants[0] || null;
+    const membership = (memberships || []).find((m) => m.restaurant_id === chosen?.id);
+
+    this.state.user = { id: user.id, email: user.email };
+    this.state.profile = profile ? toCamel(profile) : { id: user.id, fullName: user.email?.split('@')[0], email: user.email };
+    this.state.restaurants = restaurants;
+    this.state.restaurant = chosen;
+    this.state.membership = membership ? { id: membership.id, role: membership.role, active: membership.active } : null;
+
+    if (chosen) {
+      const { data: sub } = await this.sb.from('subscriptions').select('*').eq('restaurant_id', chosen.id).maybeSingle();
+      this.state.subscription = sub ? toCamel(sub) : null;
+      this.subscribeRealtime();
+    }
+  }
+
+  async switchRestaurant(id) {
+    if (this.demo) {
+      const membership = this.db.memberships.find((m) => m.restaurantId === id && m.userId === this.state.user?.id && m.active);
+      if (!membership) throw new Error('Sin acceso a ese local');
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: this.state.user.id, restaurantId: id }));
+      this.applyDemoSession(this.db.users.find((u) => u.id === this.state.user.id), id);
+      emit('restaurant', { id });
+      return;
+    }
+
+    const restaurant = this.state.restaurants.find((r) => r.id === id);
+    if (!restaurant) return;
+    const membership = this.state.membership;
+    localStorage.setItem(RESTAURANT_KEY, id);
+    this.state.restaurant = restaurant;
+    const { data: row } = await this.sb.from('memberships').select('*')
+      .eq('restaurant_id', id).eq('user_id', this.state.user.id).eq('active', true).maybeSingle();
+    this.state.membership = row ? { id: row.id, role: row.role, active: row.active } : membership;
+    const { data: sub } = await this.sb.from('subscriptions').select('*').eq('restaurant_id', id).maybeSingle();
+    this.state.subscription = sub ? toCamel(sub) : null;
+    this.subscribeRealtime();
+    emit('restaurant', { id });
+  }
+
+  subscribeRealtime() {
+    if (this.demo || !this.sb || !this.state.restaurant) return;
+    if (realtimeChannel) this.sb.removeChannel(realtimeChannel);
+    const restaurantId = this.state.restaurant.id;
+    let channel = this.sb.channel(`restaurant-${restaurantId}`);
+    for (const table of ['orders', 'order_items', 'restaurant_tables', 'waiter_calls', 'reviews', 'payments', 'inventory_items']) {
+      channel = channel.on('postgres_changes', {
+        event: '*', schema: 'public', table,
+        ...(table === 'order_items' ? {} : { filter: `restaurant_id=eq.${restaurantId}` }),
+      }, (payload) => emit('realtime', { table, payload }));
+    }
+    realtimeChannel = channel.subscribe();
+  }
+
+  requireRestaurant() {
+    if (!this.state.restaurant) throw new Error('No hay un local seleccionado');
+    return this.state.restaurant;
+  }
+
+  /* ==========================================================
+     MESAS
+     ========================================================== */
+  async getTables() {
+    if (this.demo) return this.db.tables.filter((t) => t.restaurantId === this.requireRestaurant().id).sort((a, b) => a.number - b.number);
+    const { data, error } = await this.sb.from('restaurant_tables').select('*')
+      .eq('restaurant_id', this.requireRestaurant().id).eq('active', true).order('number');
+    if (error) throw error;
+    return data.map(toCamel);
+  }
+
+  async createTable(payload) {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      const table = {
+        id: uid(), restaurantId: restaurant.id, number: Number(payload.number), name: payload.name || `Mesa ${payload.number}`,
+        seats: Number(payload.seats || 4), status: 'available', qrToken: uid(), currentOrderId: null,
+        occupiedSince: null, positionX: 0, positionY: 0, active: true,
+      };
+      this.db.tables.push(table); saveDemo(this.db); emit(); return table;
+    }
+    const { data, error } = await this.sb.from('restaurant_tables').insert({
+      restaurant_id: restaurant.id,
+      number: Number(payload.number),
+      name: payload.name || `Mesa ${payload.number}`,
+      seats: Number(payload.seats || 4),
+    }).select().single();
+    if (error) throw error;
+    emit(); return toCamel(data);
+  }
+
+  async updateTable(id, patch) {
+    if (this.demo) {
+      const table = this.db.tables.find((t) => t.id === id);
+      Object.assign(table, patch); saveDemo(this.db); emit(); return table;
+    }
+    const snake = {};
+    for (const [k, v] of Object.entries(patch)) snake[k.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase())] = v;
+    const { data, error } = await this.sb.from('restaurant_tables').update(snake).eq('id', id).select().single();
+    if (error) throw error;
+    emit(); return toCamel(data);
+  }
+
+  async deleteTable(id) {
+    if (this.demo) {
+      this.db.tables = this.db.tables.filter((t) => t.id !== id); saveDemo(this.db); emit(); return;
+    }
+    const { error } = await this.sb.from('restaurant_tables').delete().eq('id', id);
+    if (error) throw error; emit();
+  }
+
+  async regenerateTableToken(id) {
+    if (this.demo) {
+      const table = this.db.tables.find((t) => t.id === id);
+      table.qrToken = uid(); saveDemo(this.db); emit(); return table.qrToken;
+    }
+    const { data, error } = await this.sb.rpc('regenerate_table_token', { p_table_id: id });
+    if (error) throw error; emit(); return data;
+  }
+
+  /* ==========================================================
+     CATEGORÍAS Y PRODUCTOS
+     ========================================================== */
+  async getCategories() {
+    if (this.demo) return this.db.categories.filter((c) => c.restaurantId === this.requireRestaurant().id && c.active).sort((a, b) => a.sortOrder - b.sortOrder);
+    const { data, error } = await this.sb.from('categories').select('*')
+      .eq('restaurant_id', this.requireRestaurant().id).eq('active', true).order('sort_order');
+    if (error) throw error;
+    return data.map(toCamel);
+  }
+
+  async createCategory(payload) {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      const cat = { id: uid(), restaurantId: restaurant.id, name: payload.name, icon: payload.icon || '🍽️', sortOrder: Number(payload.sortOrder || 99), active: true };
+      this.db.categories.push(cat); saveDemo(this.db); emit(); return cat;
+    }
+    const { data, error } = await this.sb.from('categories').insert({
+      restaurant_id: restaurant.id, name: payload.name, icon: payload.icon || '🍽️', sort_order: Number(payload.sortOrder || 99),
+    }).select().single();
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async updateCategory(id, patch) {
+    if (this.demo) {
+      const cat = this.db.categories.find((c) => c.id === id); Object.assign(cat, patch); saveDemo(this.db); emit(); return cat;
+    }
+    const snake = { name: patch.name, icon: patch.icon, sort_order: patch.sortOrder, active: patch.active };
+    Object.keys(snake).forEach((k) => snake[k] === undefined && delete snake[k]);
+    const { data, error } = await this.sb.from('categories').update(snake).eq('id', id).select().single();
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async deleteCategory(id) {
+    if (this.demo) {
+      this.db.categories = this.db.categories.filter((c) => c.id !== id);
+      this.db.products.forEach((p) => { if (p.categoryId === id) p.categoryId = null; });
+      saveDemo(this.db); emit(); return;
+    }
+    const { error } = await this.sb.from('categories').delete().eq('id', id);
+    if (error) throw error; emit();
+  }
+
+  async getProducts() {
+    if (this.demo) {
+      return this.db.products.filter((p) => p.restaurantId === this.requireRestaurant().id)
+        .map((p) => ({ ...p, categoryName: this.db.categories.find((c) => c.id === p.categoryId)?.name || 'Sin categoría' }))
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+    }
+    const { data, error } = await this.sb.from('products').select('*, categories(name)')
+      .eq('restaurant_id', this.requireRestaurant().id).order('sort_order');
+    if (error) throw error;
+    return data.map((row) => {
+      const p = toCamel(row);
+      p.categoryName = row.categories?.name || 'Sin categoría';
+      delete p.categories;
+      return p;
+    });
+  }
+
+  productPayload(payload) {
+    return {
+      category_id: payload.categoryId || null,
+      name: payload.name,
+      description: payload.description || null,
+      price: Number(payload.price || 0),
+      cost: Number(payload.cost || 0),
+      image_url: payload.imageUrl || null,
+      model_url: payload.modelUrl || null,
+      video_url: payload.videoUrl || null,
+      ingredients: payload.ingredients || [],
+      allergens: payload.allergens || [],
+      is_available: payload.isAvailable !== false,
+      is_featured: Boolean(payload.isFeatured),
+      prep_time: Number(payload.prepTime || 15),
+      tags: payload.tags || [],
+      sort_order: Number(payload.sortOrder || 0),
+    };
+  }
+
+  async createProduct(payload) {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      const product = { id: uid(), restaurantId: restaurant.id, ...payload, ingredients: payload.ingredients || [], allergens: payload.allergens || [], tags: payload.tags || [], sortOrder: Number(payload.sortOrder || 99), isAvailable: payload.isAvailable !== false, isFeatured: Boolean(payload.isFeatured), prepTime: Number(payload.prepTime || 15) };
+      this.db.products.push(product); saveDemo(this.db); emit(); return product;
+    }
+    const { data, error } = await this.sb.from('products').insert({ restaurant_id: restaurant.id, ...this.productPayload(payload) }).select().single();
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async updateProduct(id, payload) {
+    if (this.demo) {
+      const product = this.db.products.find((p) => p.id === id);
+      Object.assign(product, payload, { sortOrder: payload.sortOrder ?? product.sortOrder });
+      saveDemo(this.db); emit(); return product;
+    }
+    const { data, error } = await this.sb.from('products').update(this.productPayload(payload)).eq('id', id).select().single();
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async deleteProduct(id) {
+    if (this.demo) {
+      this.db.products = this.db.products.filter((p) => p.id !== id); saveDemo(this.db); emit(); return;
+    }
+    const { error } = await this.sb.from('products').delete().eq('id', id);
+    if (error) throw error; emit();
+  }
+
+  async uploadProductImage(file) {
+    if (!file || !(file instanceof Blob)) throw new Error('Archivo inválido');
+    const MAX_BYTES = 5 * 1024 * 1024;
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) throw new Error('Tipo no permitido: PNG, JPEG o WebP');
+    if (file.size > MAX_BYTES) throw new Error('Archivo demasiado grande (máx 5 MB)');
+    if (this.demo) {
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+    const restaurant = this.requireRestaurant();
+    const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' })[file.type];
+    const safeName = `${uid()}.${ext}`;
+    const path = `${restaurant.id}/${safeName}`;
+    const { error } = await this.sb.storage.from('product-media').upload(path, file, { upsert: false, cacheControl: '3600', contentType: file.type });
+    if (error) throw error;
+    const { data } = this.sb.storage.from('product-media').getPublicUrl(path);
+    return data.publicUrl;
+  }
+
+  /* ==========================================================
+     PEDIDOS
+     ========================================================== */
+  async getOrders({ from = null, to = null, status = null, limit = 200 } = {}) {
+    if (this.demo) {
+      let rows = this.db.orders.filter((o) => o.restaurantId === this.requireRestaurant().id);
+      if (from) rows = rows.filter((o) => new Date(o.createdAt) >= new Date(from));
+      if (to) rows = rows.filter((o) => new Date(o.createdAt) <= new Date(to));
+      if (status) rows = rows.filter((o) => o.status === status);
+      return rows.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, limit)
+        .map((o) => ({ ...o, table: this.db.tables.find((t) => t.id === o.tableId) || null, items: o.items || [] }));
+    }
+    let query = this.sb.from('orders')
+      .select('*, restaurant_tables(number,name), order_items(*)')
+      .eq('restaurant_id', this.requireRestaurant().id)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (from) query = query.gte('created_at', from);
+    if (to) query = query.lte('created_at', to);
+    if (status) query = query.eq('status', status);
+    const { data, error } = await query;
+    if (error) throw error;
+    return data.map((row) => {
+      const order = toCamel(row);
+      order.table = row.restaurant_tables ? toCamel(row.restaurant_tables) : null;
+      order.items = (row.order_items || []).map(toCamel);
+      delete order.restaurantTables; delete order.orderItems;
+      return order;
+    });
+  }
+
+  async getOrder(id) {
+    if (this.demo) {
+      const order = this.db.orders.find((o) => o.id === id);
+      if (!order) return null;
+      return { ...order, table: this.db.tables.find((t) => t.id === order.tableId) || null, items: order.items || [], payments: this.db.payments.filter((p) => p.orderId === id) };
+    }
+    const { data, error } = await this.sb.from('orders')
+      .select('*, restaurant_tables(number,name), order_items(*), payments(*)')
+      .eq('id', id).single();
+    if (error) throw error;
+    const order = toCamel(data);
+    order.table = data.restaurant_tables ? toCamel(data.restaurant_tables) : null;
+    order.items = (data.order_items || []).map(toCamel);
+    order.payments = (data.payments || []).map(toCamel);
+    delete order.restaurantTables; delete order.orderItems;
+    return order;
+  }
+
+  async createOrder({ tableId, items, customerName = null, notes = null, source = 'pos' }) {
+    if (this.demo) return this.demoCreateOrder({ tableId, items, customerName, notes, source });
+    const restaurant = this.requireRestaurant();
+    const { data, error } = await this.sb.rpc('create_staff_order', {
+      p_restaurant_id: restaurant.id,
+      p_table_id: tableId || null,
+      p_items: items.map((i) => ({ product_id: i.productId, quantity: i.quantity, notes: i.notes || null })),
+      p_customer_name: customerName,
+      p_notes: notes,
+      p_source: source,
+    });
+    if (error) throw error;
+    emit(); return toCamel(data);
+  }
+
+  demoCreateOrder({ tableId, items, customerName, notes, source, restaurantId = null }) {
+    // En la carta pública no hay sesión iniciada: resolvemos el local desde la mesa.
+    let restaurant = this.state.restaurant || this.db.restaurant;
+    if (restaurantId) restaurant = this.db.restaurants?.find((r) => r.id === restaurantId) || restaurant;
+    if (!restaurant && tableId) {
+      const table = this.db.tables.find((t) => t.id === tableId);
+      if (table) restaurant = this.db.restaurants?.find((r) => r.id === table.restaurantId) || this.db.restaurant;
+    }
+    if (!restaurant) throw new Error('No hay un local seleccionado');
+    const orderId = uid();
+    const orderNumber = this.db.nextOrderNumber++;
+    const rows = [];
+    let subtotal = 0;
+    for (const item of items) {
+      const product = this.db.products.find((p) => p.id === item.productId && p.isAvailable !== false);
+      if (!product) throw new Error('Producto no disponible');
+      const qty = Math.max(Number(item.quantity || 1), 1);
+      subtotal += product.price * qty;
+      rows.push({
+        id: uid(), orderId, productId: product.id, productName: product.name,
+        unitPrice: product.price, quantity: qty, notes: item.notes || null, status: 'pending',
+      });
+    }
+    const tax = round2(subtotal * (Number(restaurant.taxRate) || 0) / 100);
+    const service = round2(subtotal * (Number(restaurant.serviceCharge) || 0) / 100);
+    const total = round2(subtotal + tax + service);
+    const order = {
+      id: orderId, restaurantId: restaurant.id, orderNumber, tableId: tableId || null, sessionId: null,
+      customerName: customerName || null, customerPhone: null, status: 'pending', kitchenStatus: 'pending',
+      paymentStatus: 'unpaid', subtotal: round2(subtotal), tax, serviceCharge: service, tip: 0, discount: 0,
+      total, paymentMethod: null, source, publicToken: uid(), notes: notes || null,
+      createdBy: this.state.user?.id || null, createdAt: nowIso(), updatedAt: nowIso(), readyAt: null, paidAt: null,
+      items: rows,
+    };
+    this.db.orders.push(order);
+    if (tableId) {
+      const table = this.db.tables.find((t) => t.id === tableId);
+      if (table) {
+        table.status = 'occupied';
+        table.currentOrderId = order.id;
+        table.occupiedSince = table.occupiedSince || nowIso();
+      }
+    }
+    saveDemo(this.db); emit('order', { order });
+    return { orderId: order.id, orderNumber, publicToken: order.publicToken, subtotal: order.subtotal, tax, serviceCharge: service, total, status: 'pending' };
+  }
+
+  async updateOrder(id, patch) {
+    if (this.demo) {
+      const order = this.db.orders.find((o) => o.id === id);
+      Object.assign(order, patch, { updatedAt: nowIso() });
+      if (patch.status && ['completed', 'cancelled'].includes(patch.status)) this.demoRecalcTable(order.tableId);
+      saveDemo(this.db); emit('order', { order }); return order;
+    }
+    const { data, error } = await this.sb.rpc('update_order_status', {
+      p_order_id: id,
+      p_status: patch.status ?? null,
+      p_kitchen_status: patch.kitchenStatus ?? null,
+    });
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async updateKitchenStatus(id, kitchenStatus) {
+    const allowed = ['pending', 'preparing', 'ready', 'served'];
+    if (!allowed.includes(kitchenStatus)) throw new Error('Estado de cocina inválido');
+    const statusMap = { pending: 'pending', preparing: 'preparing', ready: 'ready', served: 'served' };
+    return this.updateOrder(id, { kitchenStatus, status: statusMap[kitchenStatus] });
+  }
+
+  async completeOrder(id) {
+    return this.updateOrder(id, { status: 'completed', kitchenStatus: 'served' });
+  }
+
+  async cancelOrder(id) {
+    if (this.demo) return this.updateOrder(id, { status: 'cancelled', kitchenStatus: 'served' });
+    const { data, error } = await this.sb.rpc('cancel_order', { p_order_id: id });
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async applyOrderAdjustments(orderId, { tip = 0, discount = 0 } = {}) {
+    if (this.demo) {
+      const order = this.db.orders.find((o) => o.id === orderId);
+      if (!order) throw new Error('Pedido no encontrado');
+      const tipAmount = round2(Number(tip) || 0);
+      const discountAmount = round2(Number(discount) || 0);
+      if (tipAmount < 0 || discountAmount < 0) throw new Error('Propina y descuento no pueden ser negativos');
+      if (discountAmount > order.subtotal + order.tax + order.serviceCharge + tipAmount + 0.009) throw new Error('Descuento excede el total');
+      order.tip = tipAmount; order.discount = discountAmount;
+      order.total = round2(order.subtotal + order.tax + order.serviceCharge + tipAmount - discountAmount);
+      order.updatedAt = nowIso();
+      saveDemo(this.db); emit('order', { order }); return order;
+    }
+    const { data, error } = await this.sb.rpc('apply_order_adjustments', {
+      p_order_id: orderId, p_tip: Number(tip) || 0, p_discount: Number(discount) || 0,
+    });
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  demoRecalcTable(tableId) {
+    if (!tableId) return;
+    const table = this.db.tables.find((t) => t.id === tableId);
+    if (!table) return;
+    const open = this.db.orders.filter((o) => o.tableId === tableId && !['completed', 'cancelled'].includes(o.status));
+    if (open.length) {
+      const latest = open.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+      table.status = 'occupied'; table.currentOrderId = latest.id; table.occupiedSince = table.occupiedSince || latest.createdAt;
+    } else {
+      table.status = 'available'; table.currentOrderId = null; table.occupiedSince = null;
+    }
+  }
+
+  async getPayments(orderId) {
+    if (this.demo) return this.db.payments.filter((p) => p.orderId === orderId);
+    const { data, error } = await this.sb.from('payments').select('*').eq('order_id', orderId).order('created_at');
+    if (error) throw error;
+    return data.map(toCamel);
+  }
+
+  async addPayment(orderId, amount, method = 'cash', splitLabel = null) {
+    if (this.demo) {
+      const order = this.db.orders.find((o) => o.id === orderId);
+      if (!order) throw new Error('Pedido no encontrado');
+      const paidBefore = this.db.payments.filter((p) => p.orderId === orderId && p.status === 'completed').reduce((s, p) => s + p.amount, 0);
+      const amountNum = round2(Number(amount));
+      if (amountNum <= 0) throw new Error('Monto inválido');
+      if (paidBefore >= order.total) throw new Error('El pedido ya está pagado');
+      const payment = { id: uid(), restaurantId: order.restaurantId, orderId, amount: amountNum, method, status: 'completed', provider: 'manual', providerRef: null, splitLabel, createdAt: nowIso() };
+      this.db.payments.push(payment);
+      const paid = round2(paidBefore + amountNum);
+      if (paid >= order.total) {
+        order.paymentStatus = 'paid'; order.paymentMethod = order.paymentMethod || method; order.paidAt = nowIso();
+        order.status = 'completed'; order.kitchenStatus = 'served';
+        this.demoRecalcTable(order.tableId);
+      } else {
+        order.paymentStatus = 'partial';
+      }
+      order.updatedAt = nowIso();
+      saveDemo(this.db); emit('payment', { orderId });
+      return { paid, remaining: round2(Math.max(order.total - paid, 0)), status: order.paymentStatus, total: order.total };
+    }
+    const { data, error } = await this.sb.rpc('add_payment', {
+      p_order_id: orderId, p_amount: amount, p_method: method, p_split_label: splitLabel,
+    });
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  /* ==========================================================
+     LLAMADOS Y RESEÑAS
+     ========================================================== */
+  async getWaiterCalls() {
+    if (this.demo) {
+      return this.db.waiterCalls.filter((c) => c.restaurantId === this.requireRestaurant().id)
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        .map((c) => ({ ...c, table: this.db.tables.find((t) => t.id === c.tableId) || null }));
+    }
+    const { data, error } = await this.sb.from('waiter_calls')
+      .select('*, restaurant_tables(number,name)')
+      .eq('restaurant_id', this.requireRestaurant().id)
+      .order('created_at', { ascending: false }).limit(100);
+    if (error) throw error;
+    return data.map((row) => {
+      const call = toCamel(row);
+      call.table = row.restaurant_tables ? toCamel(row.restaurant_tables) : null;
+      delete call.restaurantTables;
+      return call;
+    });
+  }
+
+  async updateWaiterCall(id, status) {
+    if (this.demo) {
+      const call = this.db.waiterCalls.find((c) => c.id === id);
+      call.status = status;
+      if (status === 'resolved') { call.resolvedAt = nowIso(); call.resolvedBy = this.state.user?.id || null; }
+      saveDemo(this.db); emit('call', { call }); return call;
+    }
+    const patch = { status };
+    if (status === 'resolved') { patch.resolved_at = nowIso(); patch.resolved_by = this.state.user.id; }
+    const { data, error } = await this.sb.from('waiter_calls').update(patch).eq('id', id).select().single();
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async getReviews() {
+    if (this.demo) {
+      return this.db.reviews.filter((r) => r.restaurantId === this.requireRestaurant().id)
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        .map((r) => ({ ...r, table: this.db.tables.find((t) => t.id === r.tableId) || null }));
+    }
+    const { data, error } = await this.sb.from('reviews')
+      .select('*, restaurant_tables(number,name)')
+      .eq('restaurant_id', this.requireRestaurant().id)
+      .order('created_at', { ascending: false }).limit(200);
+    if (error) throw error;
+    return data.map((row) => {
+      const review = toCamel(row);
+      review.table = row.restaurant_tables ? toCamel(row.restaurant_tables) : null;
+      delete review.restaurantTables;
+      return review;
+    });
+  }
+
+  async deleteReview(id) {
+    if (this.demo) { this.db.reviews = this.db.reviews.filter((r) => r.id !== id); saveDemo(this.db); emit(); return; }
+    const { error } = await this.sb.from('reviews').delete().eq('id', id);
+    if (error) throw error; emit();
+  }
+
+  /* ==========================================================
+     INVENTARIO / COMPRAS
+     ========================================================== */
+  async getInventory() {
+    if (this.demo) return this.db.inventory.filter((i) => i.restaurantId === this.requireRestaurant().id).sort((a, b) => a.name.localeCompare(b.name));
+    const { data, error } = await this.sb.from('inventory_items').select('*')
+      .eq('restaurant_id', this.requireRestaurant().id).order('name');
+    if (error) throw error;
+    return data.map(toCamel);
+  }
+
+  async createInventoryItem(payload) {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      const item = { id: uid(), restaurantId: restaurant.id, name: payload.name, stock: Number(payload.stock || 0), minStock: Number(payload.minStock || 0), unit: payload.unit || 'unidad', cost: Number(payload.cost || 0), status: 'normal', updatedAt: nowIso() };
+      item.status = item.stock <= 0 ? 'out' : item.stock <= item.minStock ? 'low' : 'normal';
+      this.db.inventory.push(item); saveDemo(this.db); emit(); return item;
+    }
+    const { data, error } = await this.sb.from('inventory_items').insert({
+      restaurant_id: restaurant.id, name: payload.name, stock: Number(payload.stock || 0),
+      min_stock: Number(payload.minStock || 0), unit: payload.unit || 'unidad', cost: Number(payload.cost || 0),
+    }).select().single();
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async updateInventoryItem(id, patch) {
+    if (this.demo) {
+      const item = this.db.inventory.find((i) => i.id === id);
+      Object.assign(item, patch, { updatedAt: nowIso() });
+      item.status = item.stock <= 0 ? 'out' : item.stock <= item.minStock ? 'low' : 'normal';
+      saveDemo(this.db); emit(); return item;
+    }
+    const snake = { name: patch.name, stock: patch.stock, min_stock: patch.minStock, unit: patch.unit, cost: patch.cost };
+    Object.keys(snake).forEach((k) => snake[k] === undefined && delete snake[k]);
+    const { data, error } = await this.sb.from('inventory_items').update(snake).eq('id', id).select().single();
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async adjustStock(id, delta, reason = 'Ajuste manual') {
+    if (this.demo) {
+      const item = this.db.inventory.find((i) => i.id === id);
+      item.stock = round2(Number(item.stock) + Number(delta));
+      item.status = item.stock <= 0 ? 'out' : item.stock <= item.minStock ? 'low' : 'normal';
+      item.updatedAt = nowIso();
+      this.db.movements.push({ id: uid(), restaurantId: item.restaurantId, itemId: id, delta: Number(delta), reason, createdAt: nowIso() });
+      saveDemo(this.db); emit(); return item;
+    }
+    const item = (await this.getInventory()).find((i) => i.id === id);
+    if (!item) throw new Error('Ingrediente no encontrado');
+    const newStock = round2(Number(item.stock) + Number(delta));
+    const { data, error } = await this.sb.from('inventory_items').update({ stock: newStock }).eq('id', id).select().single();
+    if (error) throw error;
+    await this.sb.from('inventory_movements').insert({
+      restaurant_id: this.requireRestaurant().id, item_id: id, delta: Number(delta), reason, created_by: this.state.user.id,
+    });
+    emit(); return toCamel(data);
+  }
+
+  async deleteInventoryItem(id) {
+    if (this.demo) { this.db.inventory = this.db.inventory.filter((i) => i.id !== id); saveDemo(this.db); emit(); return; }
+    const { error } = await this.sb.from('inventory_items').delete().eq('id', id);
+    if (error) throw error; emit();
+  }
+
+  async getPurchases() {
+    if (this.demo) return this.db.purchases.filter((p) => p.restaurantId === this.requireRestaurant().id).sort((a, b) => new Date(b.date) - new Date(a.date));
+    const { data, error } = await this.sb.from('purchases').select('*')
+      .eq('restaurant_id', this.requireRestaurant().id).order('date', { ascending: false });
+    if (error) throw error;
+    return data.map(toCamel);
+  }
+
+  async createPurchase(payload) {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      const purchase = { id: uid(), restaurantId: restaurant.id, supplier: payload.supplier, total: Number(payload.total || 0), date: payload.date || new Date().toISOString().slice(0, 10), status: payload.status || 'pending', notes: payload.notes || null, createdAt: nowIso() };
+      this.db.purchases.push(purchase); saveDemo(this.db); emit(); return purchase;
+    }
+    const { data, error } = await this.sb.from('purchases').insert({
+      restaurant_id: restaurant.id, supplier: payload.supplier, total: Number(payload.total || 0),
+      date: payload.date || new Date().toISOString().slice(0, 10), status: payload.status || 'pending',
+      notes: payload.notes || null, created_by: this.state.user.id,
+    }).select().single();
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async updatePurchaseStatus(id, status) {
+    if (this.demo) {
+      const purchase = this.db.purchases.find((p) => p.id === id); purchase.status = status; saveDemo(this.db); emit(); return purchase;
+    }
+    const { data, error } = await this.sb.from('purchases').update({ status }).eq('id', id).select().single();
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  /* ==========================================================
+     USUARIOS / AJUSTES
+     ========================================================== */
+  async getMemberships() {
+    if (this.demo) {
+      return this.db.memberships.filter((m) => m.restaurantId === this.requireRestaurant().id && m.active)
+        .map((m) => ({ ...m, profile: this.db.profiles.find((p) => p.id === m.userId) || { fullName: 'Usuario', email: '' } }));
+    }
+    const { data, error } = await this.sb.from('memberships')
+      .select('*, profiles(id,full_name,email,phone,avatar_url)')
+      .eq('restaurant_id', this.requireRestaurant().id).eq('active', true).order('created_at');
+    if (error) throw error;
+    return data.map((row) => {
+      const m = toCamel(row);
+      m.profile = row.profiles ? toCamel(row.profiles) : { fullName: 'Usuario', email: '' };
+      delete m.profiles;
+      return m;
+    });
+  }
+
+  async inviteUser({ email, password, fullName, role }) {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      if (this.db.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) throw new Error('Ese correo ya existe');
+      const id = uid();
+      const user = { id, email, password, fullName, role };
+      this.db.users.push(user);
+      this.db.profiles.push({ id, fullName, email, phone: null, avatarUrl: null });
+      this.db.memberships.push({ id: uid(), restaurantId: restaurant.id, userId: id, role, active: true, createdAt: nowIso() });
+      saveDemo(this.db); emit(); return { id, email, role };
+    }
+
+    const session = (await this.sb.auth.getSession()).data.session;
+    const res = await fetch(`${CONFIG.supabaseUrl}/functions/v1/admin-create-user`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: CONFIG.supabaseAnonKey,
+        Authorization: `Bearer ${session?.access_token || ''}`,
+      },
+      body: JSON.stringify({ email, password, fullName, role, restaurantId: restaurant.id }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'No se pudo crear el usuario');
+    emit(); return data;
+  }
+
+  async updateMembershipRole(id, role) {
+    if (this.demo) {
+      const m = this.db.memberships.find((x) => x.id === id); m.role = role; saveDemo(this.db); emit(); return m;
+    }
+    const { data, error } = await this.sb.from('memberships').update({ role }).eq('id', id).select().single();
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async removeMembership(id) {
+    if (this.demo) {
+      const m = this.db.memberships.find((x) => x.id === id); if (m) m.active = false; saveDemo(this.db); emit(); return;
+    }
+    const { error } = await this.sb.from('memberships').update({ active: false }).eq('id', id);
+    if (error) throw error; emit();
+  }
+
+  async updateRestaurant(patch) {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      Object.assign(this.db.restaurant, patch);
+      const stored = this.db.restaurants?.find((r) => r.id === this.db.restaurant.id);
+      if (stored && stored !== this.db.restaurant) Object.assign(stored, patch);
+      const listed = this.state.restaurants.find((r) => r.id === this.db.restaurant.id);
+      if (listed) Object.assign(listed, patch);
+      this.state.restaurant = this.db.restaurant;
+      saveDemo(this.db); emit(); return this.db.restaurant;
+    }
+    const snake = {};
+    const map = { name: 'name', slug: 'slug', address: 'address', phone: 'phone', email: 'email', currency: 'currency', taxRate: 'tax_rate', serviceCharge: 'service_charge', logoUrl: 'logo_url', coverUrl: 'cover_url', settings: 'settings', active: 'active' };
+    for (const [k, v] of Object.entries(patch)) if (map[k]) snake[map[k]] = v;
+    const { data, error } = await this.sb.from('restaurants').update(snake).eq('id', restaurant.id).select().single();
+    if (error) throw error;
+    this.state.restaurant = { ...this.state.restaurant, ...toCamel(data) };
+    const listed = this.state.restaurants.find((r) => r.id === restaurant.id);
+    if (listed) Object.assign(listed, toCamel(data));
+    emit(); return this.state.restaurant;
+  }
+
+  async createRestaurant(name, slug) {
+    if (this.demo) {
+      const id = uid();
+      const newRestaurant = {
+        ...this.db.restaurant, id, name, slug: slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+        createdAt: nowIso(),
+      };
+      if (!Array.isArray(this.db.restaurants) || !this.db.restaurants.length) {
+        this.db.restaurants = [this.db.restaurant];
+      }
+      this.db.restaurants.push(newRestaurant);
+      this.db.restaurant = newRestaurant;
+      this.db.memberships.push({ id: uid(), restaurantId: id, userId: this.state.user.id, role: 'owner', active: true, createdAt: nowIso() });
+      this.db.categories = this.db.categories.filter((c) => c.restaurantId !== id);
+      this.db.tables = this.db.tables.filter((t) => t.restaurantId !== id);
+      for (const cat of ['Entradas', 'Principales', 'Bebidas', 'Postres']) {
+        this.db.categories.push({ id: uid(), restaurantId: id, name: cat, icon: '🍽️', sortOrder: this.db.categories.length + 1, active: true });
+      }
+      for (let i = 1; i <= 6; i++) this.db.tables.push({ id: uid(), restaurantId: id, number: i, name: `Mesa ${i}`, seats: 4, status: 'available', qrToken: uid(), currentOrderId: null, occupiedSince: null, positionX: 0, positionY: 0, active: true });
+      saveDemo(this.db);
+      this.state.restaurants.push({ ...newRestaurant, role: 'owner' });
+      await this.switchRestaurant(id);
+      return { id, slug: newRestaurant.slug, name };
+    }
+    const { data, error } = await this.sb.rpc('create_restaurant', { p_name: name, p_slug: slug || name });
+    if (error) throw error;
+    const created = toCamel(data);
+    localStorage.setItem(RESTAURANT_KEY, created.id);
+    await this.loadSupabaseContext({ id: this.state.user.id, email: this.state.user.email });
+    emit(); return created;
+  }
+
+  async getPlans() {
+    if (this.demo) return this.db.plans;
+    const { data, error } = await this.sb.from('plans').select('*').eq('active', true).order('price_monthly');
+    if (error) throw error;
+    return data.map(toCamel);
+  }
+
+  async updatePlan(planId) {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      this.db.subscription.planId = planId;
+      this.db.restaurant.plan = planId;
+      this.state.subscription = { ...this.db.subscription };
+      this.state.restaurant = { ...this.state.restaurant, plan: planId };
+      saveDemo(this.db); emit(); return this.state.subscription;
+    }
+    const { data, error } = await this.sb.from('subscriptions')
+      .update({ plan_id: planId }).eq('restaurant_id', restaurant.id).select().single();
+    if (error) throw error;
+    await this.sb.from('restaurants').update({ plan: planId }).eq('id', restaurant.id);
+    this.state.subscription = toCamel(data);
+    this.state.restaurant = { ...this.state.restaurant, plan: planId };
+    emit(); return this.state.subscription;
+  }
+
+  /* ==========================================================
+     CARTA PÚBLICA / CLIENTE
+     ========================================================== */
+  async resolveTable(slug, token) {
+    if (this.demo) {
+      const restaurant = demoRestaurantBySlug(this.db, slug);
+      if (!restaurant) throw new Error('Restaurante no encontrado');
+      const table = this.db.tables.find((t) => t.qrToken === token && t.restaurantId === restaurant.id && t.active);
+      if (!table) throw new Error('Código QR inválido');
+      return {
+        restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, currency: restaurant.currency, logoUrl: restaurant.logoUrl, taxRate: restaurant.taxRate, serviceCharge: restaurant.serviceCharge },
+        table,
+      };
+    }
+    const { data, error } = await this.sb.rpc('resolve_table', { p_slug: slug, p_token: token });
+    if (error) throw error;
+    return toCamel(data);
+  }
+
+  async getPublicMenu(slug) {
+    if (this.demo) {
+      const restaurant = demoRestaurantBySlug(this.db, slug);
+      if (!restaurant) throw new Error('Restaurante no encontrado');
+      const products = this.db.products.filter((p) => p.restaurantId === restaurant.id && p.isAvailable);
+      return {
+        restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, currency: restaurant.currency, logoUrl: restaurant.logoUrl, taxRate: restaurant.taxRate, serviceCharge: restaurant.serviceCharge, address: restaurant.address, phone: restaurant.phone },
+        categories: this.db.categories.filter((c) => c.restaurantId === restaurant.id && c.active).sort((a, b) => a.sortOrder - b.sortOrder),
+        products: products.sort((a, b) => a.sortOrder - b.sortOrder),
+        featured: products.filter((p) => p.isFeatured),
+      };
+    }
+    const { data, error } = await this.sb.rpc('get_public_menu', { p_slug: slug });
+    if (error) throw error;
+    return toCamel(data);
+  }
+
+  async placeQrOrder({ slug, token, customerName, items, notes }) {
+    if (this.demo) {
+      const restaurant = demoRestaurantBySlug(this.db, slug);
+      if (!restaurant) throw new Error('Restaurante no encontrado');
+      const table = this.db.tables.find((t) => t.qrToken === token && t.restaurantId === restaurant.id && t.active);
+      if (!table) throw new Error('Mesa no válida');
+      const result = this.demoCreateOrder({ tableId: table.id, items, customerName, notes, source: 'qr', restaurantId: restaurant.id });
+      return { orderId: result.orderId, publicToken: result.publicToken, orderNumber: result.orderNumber, total: result.total, status: 'pending' };
+    }
+    const { data, error } = await this.sb.rpc('place_qr_order', {
+      p_slug: slug,
+      p_table_token: token,
+      p_customer_name: customerName,
+      p_items: items.map((i) => ({ product_id: i.productId, quantity: i.quantity, notes: i.notes || null })),
+      p_notes: notes,
+    });
+    if (error) throw error;
+    const r = toCamel(data);
+    return { orderId: r.orderId, publicToken: r.publicToken, orderNumber: r.orderNumber, total: r.total, status: r.status };
+  }
+
+  async getOrderTracking(orderId, publicToken) {
+    if (this.demo) {
+      const order = this.db.orders.find((o) => o.id === orderId && o.publicToken === publicToken);
+      if (!order) throw new Error('Pedido no encontrado');
+      const paid = this.db.payments.filter((p) => p.orderId === orderId && p.status === 'completed').reduce((s, p) => s + p.amount, 0);
+      const restaurant = demoRestaurantById(this.db, order.restaurantId) || this.db.restaurant;
+      return {
+        order,
+        items: order.items || [],
+        paid,
+        restaurant: { name: restaurant.name, currency: restaurant.currency },
+        table: this.db.tables.find((t) => t.id === order.tableId) || { number: '—', name: 'Sin mesa' },
+      };
+    }
+    const { data, error } = await this.sb.rpc('get_order_tracking', { p_order_id: orderId, p_public_token: publicToken });
+    if (error) throw error;
+    return toCamel(data);
+  }
+
+  async callWaiter(slug, token, reason = 'Asistencia') {
+    if (this.demo) {
+      const restaurant = demoRestaurantBySlug(this.db, slug);
+      if (!restaurant) throw new Error('Restaurante no encontrado');
+      const table = this.db.tables.find((t) => t.qrToken === token && t.restaurantId === restaurant.id);
+      if (!table) throw new Error('Mesa no válida');
+      const existing = this.db.waiterCalls.find((c) => c.tableId === table.id && c.status === 'pending' && Date.now() - new Date(c.createdAt).getTime() < 90000);
+      if (existing) {
+        if (reason === 'Cuenta' && existing.reason !== 'Cuenta') {
+          existing.reason = 'Cuenta';
+          saveDemo(this.db);
+          emit('call', { call: existing });
+        }
+        return existing.id;
+      }
+      const call = { id: uid(), restaurantId: table.restaurantId, tableId: table.id, orderId: null, reason, status: 'pending', createdAt: nowIso(), resolvedAt: null, resolvedBy: null };
+      this.db.waiterCalls.push(call); saveDemo(this.db); emit('call', { call }); return call.id;
+    }
+    const { data, error } = await this.sb.rpc('call_waiter', { p_slug: slug, p_table_token: token, p_reason: reason });
+    if (error) throw error; emit(); return data;
+  }
+
+  async requestBill(slug, token) {
+    if (this.demo) return this.callWaiter(slug, token, 'Cuenta');
+    const { data, error } = await this.sb.rpc('request_bill', { p_slug: slug, p_table_token: token });
+    if (error) throw error; emit(); return data;
+  }
+
+  async submitReview({ slug, orderId, publicToken, rating, comment, customerName }) {
+    if (this.demo) {
+      const order = this.db.orders.find((o) => o.id === orderId);
+      const existing = this.db.reviews.find((r) => r.orderId === orderId);
+      if (existing) {
+        Object.assign(existing, { rating, comment, customerName });
+      } else {
+        this.db.reviews.push({ id: uid(), restaurantId: order?.restaurantId || this.db.restaurant.id, orderId, tableId: order?.tableId || null, rating, comment, customerName, createdAt: nowIso() });
+      }
+      saveDemo(this.db); emit('review'); return true;
+    }
+    const { error } = await this.sb.rpc('submit_review', {
+      p_slug: slug, p_order_id: orderId, p_public_token: publicToken,
+      p_rating: rating, p_comment: comment, p_customer_name: customerName,
+    });
+    if (error) throw error; emit(); return true;
+  }
+
+  async getRecommendations(slug) {
+    if (this.demo) {
+      const restaurant = demoRestaurantBySlug(this.db, slug);
+      if (!restaurant) return [];
+      const counts = {};
+      for (const order of this.db.orders.filter((o) => o.restaurantId === restaurant.id)) {
+        for (const item of order.items || []) counts[item.productId] = (counts[item.productId] || 0) + item.quantity;
+      }
+      const products = this.db.products.filter((p) => p.restaurantId === restaurant.id && p.isAvailable)
+        .sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0));
+      return products.slice(0, 4);
+    }
+    const menu = await this.getPublicMenu(slug);
+    return menu.featured?.length ? menu.featured.slice(0, 4) : menu.products.slice(0, 4);
+  }
+}
+
+export const store = new StoreService();
+

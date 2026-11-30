@@ -1,0 +1,127 @@
+import { store } from '../store.js';
+import { openCheckout } from '../checkout.js';
+import {
+  $, $$, escapeHtml, money, pageHeader, toast, loading, elapsed, emptyState,
+  statusLabel, statusClass, timeAgo,
+} from '../ui.js';
+
+let lastTicketCount = null;
+let soundEnabled = localStorage.getItem('rp_kitchen_sound') !== '0';
+
+function beep() {
+  if (!soundEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(1180, ctx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.42);
+    setTimeout(() => ctx.close(), 600);
+  } catch { /* audio no disponible */ }
+}
+
+export default {
+  async render(container, ctx) {
+    const restaurant = store.getRestaurant();
+    const currency = restaurant?.currency || 'USD';
+    const orders = await store.getOrders({ limit: 300 });
+    const active = orders.filter((o) => !['completed', 'cancelled'].includes(o.status));
+
+    if (lastTicketCount !== null && active.length > lastTicketCount) beep();
+    lastTicketCount = active.length;
+
+    const columns = [
+      { key: 'pending', title: 'Pendientes', hint: 'Nuevos', icon: '🕐' },
+      { key: 'preparing', title: 'En preparación', hint: 'En cocina', icon: '🔥' },
+      { key: 'ready', title: 'Listos', hint: 'Para entregar', icon: '✅' },
+      { key: 'served', title: 'Servidos', hint: 'Esperando pago', icon: '🍽️' },
+    ];
+
+    const byStatus = (status) => active.filter((o) => (o.kitchenStatus || o.status) === status);
+
+    container.innerHTML = `
+      ${pageHeader('Cocina en vivo', 'Las comandas se actualizan automáticamente', `
+        <button class="btn btn-secondary" id="kitchenSound">${soundEnabled ? '🔔 Sonido activo' : '🔕 Sonido apagado'}</button>
+        <button class="btn btn-secondary" id="kitchenRefresh">↻ Actualizar</button>
+      `)}
+      <div class="tables-summary">
+        ${columns.map((c) => `<div class="summary-chip"><span>${c.icon} ${c.title}</span><strong>${byStatus(c.key).length}</strong></div>`).join('')}
+      </div>
+      <div class="kanban">
+        ${columns.map((col) => {
+          const list = byStatus(col.key);
+          return `<div class="kanban-col">
+            <div class="kanban-head"><h3>${col.icon} ${col.title}</h3><span>${list.length} · ${col.hint}</span></div>
+            <div class="kanban-body">
+              ${list.length ? list.map((o) => `
+                <div class="kitchen-card ${col.key}" data-order="${o.id}">
+                  <div class="kitchen-card-head">
+                    <div><strong>#${o.orderNumber} · ${escapeHtml(o.table?.name || 'Sin mesa')}</strong><br><small>${escapeHtml(o.customerName || 'Cliente')} · ${timeAgo(o.createdAt)}</small></div>
+                    <span class="badge ${statusClass(o.kitchenStatus || o.status)}">${elapsed(o.createdAt)}</span>
+                  </div>
+                  <div class="kitchen-items">
+                    ${(o.items || []).map((i) => `<div class="kitchen-item"><b>${i.quantity}×</b><span>${escapeHtml(i.productName)} ${i.notes ? `<em>· ${escapeHtml(i.notes)}</em>` : ''}</span></div>`).join('')}
+                  </div>
+                  ${o.notes ? `<div class="kitchen-note">📝 ${escapeHtml(o.notes)}</div>` : ''}
+                  <div class="kitchen-card-foot">
+                    ${col.key === 'pending' ? `<button class="btn btn-primary btn-sm" data-action="preparing" data-id="${o.id}">Empezar</button>` : ''}
+                    ${col.key === 'preparing' ? `<button class="btn btn-success btn-sm" data-action="ready" data-id="${o.id}">Marcar listo</button>` : ''}
+                    ${col.key === 'ready' ? `<button class="btn btn-primary btn-sm" data-action="served" data-id="${o.id}">Entregar</button>` : ''}
+                    ${col.key === 'served' && o.paymentStatus !== 'paid' ? `<button class="btn btn-success btn-sm" data-pay="${o.id}">Cobrar ${money(o.total, currency)}</button>` : ''}
+                    ${col.key === 'served' && o.paymentStatus === 'paid' ? `<span class="badge badge-green">Pagado</span>` : ''}
+                  </div>
+                </div>`).join('') : `<div class="empty-state" style="padding:30px 12px"><div class="empty-icon">${col.icon}</div><p>Sin comandas</p></div>`}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    `;
+
+    container.onclick = async (e) => {
+      const action = e.target.closest('[data-action]');
+      const pay = e.target.closest('[data-pay]');
+      if (action) {
+        const id = action.dataset.id;
+        try {
+          loading(true);
+          await store.updateKitchenStatus(id, action.dataset.action);
+          toast('Comanda actualizada', 'success');
+        } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+        return;
+      }
+      if (pay) {
+        try {
+          loading(true);
+          const order = await store.getOrder(pay.dataset.pay);
+          await openCheckout(order, { currency, onDone: () => ctx.refresh() });
+        } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+      }
+    };
+
+    $('#kitchenSound').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      localStorage.setItem('rp_kitchen_sound', soundEnabled ? '1' : '0');
+      $('#kitchenSound').textContent = soundEnabled ? '🔔 Sonido activo' : '🔕 Sonido apagado';
+      if (soundEnabled) beep();
+    });
+    $('#kitchenRefresh').addEventListener('click', () => ctx.refresh());
+
+    const timer = setInterval(() => {
+      $$('.kitchen-card').forEach((card) => {
+        const badge = card.querySelector('.kitchen-card-head .badge');
+        const order = active.find((o) => o.id === card.dataset.order);
+        if (badge && order) badge.textContent = elapsed(order.createdAt);
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  },
+};

@@ -1,0 +1,145 @@
+import { handleOptions, json } from '../_shared/cors.ts';
+import { env, restGet, restPost } from '../_shared/supabase.ts';
+
+type Membership = { role: string; active: boolean };
+
+async function getCaller(token: string): Promise<{ id: string; email?: string } | null> {
+  const res = await fetch(`${env('SUPABASE_URL')}/auth/v1/user`, {
+    headers: {
+      apikey: env('SUPABASE_ANON_KEY'),
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (!res.ok) return null;
+  return await res.json();
+}
+
+async function findUserByEmail(email: string): Promise<{ id: string } | null> {
+  const res = await fetch(`${env('SUPABASE_URL')}/auth/v1/admin/users?page=1&per_page=1000`, {
+    headers: {
+      apikey: env('SUPABASE_SERVICE_ROLE_KEY'),
+      Authorization: `Bearer ${env('SUPABASE_SERVICE_ROLE_KEY')}`,
+    },
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const users = Array.isArray(data) ? data : data.users || [];
+  return users.find((u: { email?: string }) => String(u.email || '').toLowerCase() === email.toLowerCase()) || null;
+}
+
+async function checkRateLimit(key: string, max: number, windowSeconds: number): Promise<boolean> {
+  const allowed = await restPost<boolean>('rpc/check_rate_limit', {
+    p_key: key, p_max: max, p_window_seconds: windowSeconds,
+  }, 'return=representation');
+  return allowed === true;
+}
+
+async function logSecurityEvent(event: string, restaurantId: string | null, actor: string | null, detail: Record<string, unknown> = {}) {
+  await restPost('rpc/log_security_event', {
+    p_event: event,
+    p_restaurant_id: restaurantId,
+    p_actor: actor,
+    p_detail: detail,
+  }, 'return=minimal').catch(() => {});
+}
+
+Deno.serve(async (req) => {
+  const options = handleOptions(req);
+  if (options) return options;
+  if (req.method !== 'POST') return json(req, { error: 'Método no permitido' }, 405);
+
+  try {
+    const authHeader = req.headers.get('Authorization') || '';
+    const token = authHeader.replace(/^Bearer\s+/i, '');
+    if (!token) return json(req, { error: 'No autorizado' }, 401);
+
+    const caller = await getCaller(token);
+    if (!caller) return json(req, { error: 'Sesión inválida' }, 401);
+
+    // Rate limit: 10 creaciones por hora por administrador.
+    if (!(await checkRateLimit(`admin-create-user:${caller.id}`, 10, 3600))) {
+      await logSecurityEvent('rate_limit_exceeded', null, caller.id, { function: 'admin-create-user' });
+      return json(req, { error: 'Demasiadas solicitudes. Intenta más tarde.' }, 429);
+    }
+
+    const { email, password, fullName, role = 'waiter', restaurantId } = await req.json();
+    if (!email || typeof email !== 'string' || !email.includes('@') || email.length > 254) {
+      return json(req, { error: 'Email inválido' }, 400);
+    }
+    if (!password || typeof password !== 'string' || password.length < 12 || password.length > 200) {
+      return json(req, { error: 'La contraseña debe tener entre 12 y 200 caracteres' }, 400);
+    }
+    if (!restaurantId || typeof restaurantId !== 'string') {
+      return json(req, { error: 'Falta restaurantId' }, 400);
+    }
+    if (!['owner', 'admin', 'waiter', 'cashier', 'kitchen'].includes(role)) {
+      return json(req, { error: 'Rol inválido' }, 400);
+    }
+    if (role === 'owner' || role === 'admin') {
+      // Solo un propietario puede crear otro propietario/admin. Un admin no puede autopromoverse.
+      const callerMembership = await restGet<Membership[]>(
+        `memberships?restaurant_id=eq.${encodeURIComponent(restaurantId)}&user_id=eq.${encodeURIComponent(caller.id)}&active=eq.true&select=role,active`,
+      );
+      if (callerMembership[0]?.role !== 'owner') {
+        return json(req, { error: 'Solo el propietario puede crear administradores/propietarios' }, 403);
+      }
+    }
+
+    const memberships = await restGet<Membership[]>(
+      `memberships?restaurant_id=eq.${encodeURIComponent(restaurantId)}&user_id=eq.${encodeURIComponent(caller.id)}&active=eq.true&select=role,active`,
+    );
+    const membership = memberships[0];
+    if (!membership || !['owner', 'admin'].includes(membership.role)) {
+      await logSecurityEvent('unauthorized_admin_attempt', restaurantId, caller.id, { function: 'admin-create-user' });
+      return json(req, { error: 'Solo el propietario o administrador puede crear usuarios' }, 403);
+    }
+
+    let user: { id: string } | null = null;
+    const createRes = await fetch(`${env('SUPABASE_URL')}/auth/v1/admin/users`, {
+      method: 'POST',
+      headers: {
+        apikey: env('SUPABASE_SERVICE_ROLE_KEY'),
+        Authorization: `Bearer ${env('SUPABASE_SERVICE_ROLE_KEY')}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName || email.split('@')[0] },
+      }),
+    });
+
+    if (createRes.ok) {
+      user = await createRes.json();
+    } else {
+      const err = await createRes.text();
+      if (err.toLowerCase().includes('already') || err.toLowerCase().includes('registered')) {
+        user = await findUserByEmail(email);
+      } else {
+        return json(req, { error: 'No se pudo crear el usuario' }, 400);
+      }
+    }
+
+    if (!user) return json(req, { error: 'No se pudo obtener el usuario' }, 500);
+
+    await restPost('profiles?on_conflict=id', {
+      id: user.id,
+      email,
+      full_name: fullName || email.split('@')[0],
+    }, 'resolution=merge-duplicates,return=representation');
+
+    await restPost('memberships?on_conflict=restaurant_id,user_id', {
+      restaurant_id: restaurantId,
+      user_id: user.id,
+      role,
+      active: true,
+    }, 'resolution=merge-duplicates,return=representation');
+
+    await logSecurityEvent('admin_created_user', restaurantId, caller.id, { created_user_id: user.id, role });
+
+    return json(req, { id: user.id, email, role });
+  } catch (error) {
+    return json(req, { error: error instanceof Error ? error.message : String(error) }, 500);
+  }
+});

@@ -1,0 +1,15 @@
+# Supabase CLI config (recomendación local). No contiene secretos.
+# También revisar Dashboard > Authentication: JWT expiry, MFA, CAPTCHA, email OTP.
+project_id = "restaurant-pro-v2"
+
+[auth]
+# Recovery/password reset links expire quickly.
+email_otp_expiry = 300
+# Auth session JWT; refresh token handled by supabase-js.
+jwt_expiry = 3600
+# Require email confirmation for new users.
+enable_confirmations = true
+
+[auth.password]
+# Supabase minimum password length; app admin-create-user exige >=12.
+minimum_password_length = 12
