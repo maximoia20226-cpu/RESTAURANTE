@@ -1183,6 +1183,7 @@ create table if not exists public.security_audit_log (
 alter table public.security_audit_log enable row level security;
 create index if not exists idx_security_audit_restaurant on public.security_audit_log(restaurant_id, created_at desc);
 create index if not exists idx_security_audit_event on public.security_audit_log(event, created_at desc);
+drop policy if exists "security_audit_select_admin" on public.security_audit_log;
 create policy "security_audit_select_admin" on public.security_audit_log
 for select using (public.has_role(restaurant_id, array['owner','admin']));
 
@@ -1241,28 +1242,44 @@ drop policy if exists "order_items_update_member" on public.order_items;
 -- `orders` solo se crea por create_order_internal/place_qr_order; `payments` por add_payment/service_role/webhook.
 
 -- Integridad numérica a nivel de DB (no confiar en formularios).
-alter table public.products add constraint if not exists products_price_nonneg check (price >= 0);
-alter table public.products add constraint if not exists products_cost_nonneg check (cost >= 0);
-alter table public.products add constraint if not exists products_name_nonempty check (length(trim(name)) > 0);
-alter table public.products add constraint if not exists products_prep_time_nonneg check (prep_time >= 0);
-alter table public.order_items add constraint if not exists order_items_unit_price_nonneg check (unit_price >= 0);
-alter table public.order_items add constraint if not exists order_items_qty_positive check (quantity > 0);
-alter table public.orders add constraint if not exists orders_subtotal_nonneg check (subtotal >= 0);
-alter table public.orders add constraint if not exists orders_tax_nonneg check (tax >= 0);
-alter table public.orders add constraint if not exists orders_service_nonneg check (service_charge >= 0);
-alter table public.orders add constraint if not exists orders_tip_nonneg check (tip >= 0);
-alter table public.orders add constraint if not exists orders_discount_nonneg check (discount >= 0);
-alter table public.orders add constraint if not exists orders_total_nonneg check (total >= 0);
-alter table public.payments add constraint if not exists payments_amount_positive check (amount > 0);
-alter table public.reviews add constraint if not exists reviews_rating_1_5 check (rating between 1 and 5);
-alter table public.restaurants add constraint if not exists restaurants_tax_rate_nonneg check (tax_rate >= 0);
-alter table public.restaurants add constraint if not exists restaurants_service_nonneg check (service_charge >= 0);
-alter table public.restaurants add constraint if not exists restaurants_name_nonempty check (length(trim(name)) > 0);
-alter table public.categories add constraint if not exists categories_name_nonempty check (length(trim(name)) > 0);
-alter table public.restaurant_tables add constraint if not exists tables_number_positive check (number > 0);
-alter table public.restaurant_tables add constraint if not exists tables_seats_positive check (seats > 0);
-alter table public.inventory_items add constraint if not exists inventory_min_nonneg check (min_stock >= 0);
-alter table public.purchases add constraint if not exists purchases_total_nonneg check (total >= 0);
+do $$
+declare
+  item record;
+begin
+  for item in select * from (values
+    ('products', 'products_price_nonneg', 'price >= 0'),
+    ('products', 'products_cost_nonneg', 'cost >= 0'),
+    ('products', 'products_name_nonempty', 'length(trim(name)) > 0'),
+    ('products', 'products_prep_time_nonneg', 'prep_time >= 0'),
+    ('order_items', 'order_items_unit_price_nonneg', 'unit_price >= 0'),
+    ('order_items', 'order_items_qty_positive', 'quantity > 0'),
+    ('orders', 'orders_subtotal_nonneg', 'subtotal >= 0'),
+    ('orders', 'orders_tax_nonneg', 'tax >= 0'),
+    ('orders', 'orders_service_nonneg', 'service_charge >= 0'),
+    ('orders', 'orders_tip_nonneg', 'tip >= 0'),
+    ('orders', 'orders_discount_nonneg', 'discount >= 0'),
+    ('orders', 'orders_total_nonneg', 'total >= 0'),
+    ('payments', 'payments_amount_positive', 'amount > 0'),
+    ('reviews', 'reviews_rating_1_5', 'rating between 1 and 5'),
+    ('restaurants', 'restaurants_tax_rate_nonneg', 'tax_rate >= 0'),
+    ('restaurants', 'restaurants_service_nonneg', 'service_charge >= 0'),
+    ('restaurants', 'restaurants_name_nonempty', 'length(trim(name)) > 0'),
+    ('categories', 'categories_name_nonempty', 'length(trim(name)) > 0'),
+    ('restaurant_tables', 'tables_number_positive', 'number > 0'),
+    ('restaurant_tables', 'tables_seats_positive', 'seats > 0'),
+    ('inventory_items', 'inventory_min_nonneg', 'min_stock >= 0'),
+    ('purchases', 'purchases_total_nonneg', 'total >= 0')
+  ) as t(tbl, con, expr)
+  loop
+    if not exists (
+      select 1 from pg_constraint
+      where conname = item.con
+        and conrelid = format('public.%I', item.tbl)::regclass
+    ) then
+      execute format('alter table public.%I add constraint %I check (%s)', item.tbl, item.con, item.expr);
+    end if;
+  end loop;
+end $$;
 
 -- No permitir tocar restaurant_id ni qr_token por update directo. QR solo vía regenerate_table_token.
 create or replace function public.protect_restaurant_table_fields()
