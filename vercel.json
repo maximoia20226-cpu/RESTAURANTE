@@ -1,12 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": ".",
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/menu/:slug/:token", "destination": "/cliente.html" },
-    { "source": "/menu/:slug", "destination": "/cliente.html" },
-    { "source": "/carta/:slug/:token", "destination": "/cliente.html" },
-    { "source": "/carta/:slug", "destination": "/cliente.html" }
+    { "source": "/menu/:slug/:token", "destination": "/cliente" },
+    { "source": "/menu/:slug", "destination": "/cliente" },
+    { "source": "/carta/:slug/:token", "destination": "/cliente" },
+    { "source": "/carta/:slug", "destination": "/cliente" }
   ],
   "headers": [
     {
@@ -35,7 +37,7 @@
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
         { "key": "Cross-Origin-Resource-Policy", "value": "same-origin" },
         { "key": "Origin-Agent-Cluster", "value": "?1" },
-        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://unpkg.com https://js.stripe.com https://esm.sh; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' https: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.supabase.in wss://*.supabase.in https://api.stripe.com https://js.stripe.com https://esm.sh https://unpkg.com; frame-src 'self' https://js.stripe.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" }
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://unpkg.com https://js.stripe.com https://esm.sh https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' https: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.supabase.in wss://*.supabase.in https://api.stripe.com https://js.stripe.com https://esm.sh https://cdn.jsdelivr.net https://unpkg.com https://raw.githubusercontent.com; frame-src 'self' https://js.stripe.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" }
       ]
     }
   ]

@@ -3,12 +3,13 @@
    Estrategia: HTML network-first, estáticos stale-while-revalidate.
    Nunca cachea Supabase, Stripe ni peticiones que no sean GET.
    ============================================================ */
-const VERSION = 'rp-v2-4';
+const VERSION = 'rp-v2-5';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 
 const SHELL = [
   './',
+  './cliente',
   './index.html',
   './cliente.html',
   './manifest.json',
@@ -54,7 +55,12 @@ const ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const shell = await caches.open(SHELL_CACHE);
-    await shell.addAll(SHELL).catch(() => {});
+    await Promise.all(SHELL.map(async (url) => {
+      try {
+        const res = await fetch(url);
+        if (res.ok && !res.redirected) await shell.put(url, res);
+      } catch { /* sin conexión */ }
+    }));
     const assets = await caches.open(ASSET_CACHE);
     await Promise.all(ASSETS.map((url) => assets.add(url).catch(() => {})));
     await self.skipWaiting();
@@ -81,14 +87,18 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request);
-        const cache = await caches.open(SHELL_CACHE);
-        cache.put(request, fresh.clone()).catch(() => {});
+        if (fresh.ok && !fresh.redirected) {
+          const cache = await caches.open(SHELL_CACHE);
+          cache.put(request, fresh.clone()).catch(() => {});
+        }
         return fresh;
       } catch {
         const cached = await caches.match(request);
         if (cached) return cached;
         const isClient = /^\/(menu|carta)\//.test(url.pathname);
-        const shell = await caches.match(isClient ? './cliente.html' : './index.html');
+        const shell = isClient
+          ? (await caches.match('./cliente')) || (await caches.match('./cliente.html'))
+          : (await caches.match('./')) || (await caches.match('./index.html'));
         return shell || new Response('Sin conexión', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       }
     })());
