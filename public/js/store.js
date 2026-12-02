@@ -707,7 +707,7 @@ class StoreService {
         .map((o) => ({ ...o, table: this.db.tables.find((t) => t.id === o.tableId) || null, items: o.items || [] }));
     }
     let query = this.sb.from('orders')
-      .select('*, restaurant_tables(number,name), order_items(*)')
+      .select('*, restaurant_tables!orders_table_id_fkey(number,name), order_items(*)')
       .eq('restaurant_id', this.requireRestaurant().id)
       .order('created_at', { ascending: false })
       .limit(limit);
@@ -732,7 +732,7 @@ class StoreService {
       return { ...order, table: this.db.tables.find((t) => t.id === order.tableId) || null, items: order.items || [], payments: this.db.payments.filter((p) => p.orderId === id) };
     }
     const { data, error } = await this.sb.from('orders')
-      .select('*, restaurant_tables(number,name), order_items(*), payments(*)')
+      .select('*, restaurant_tables!orders_table_id_fkey(number,name), order_items(*), payments(*)')
       .eq('id', id).single();
     if (error) throw error;
     const order = toCamel(data);
@@ -914,7 +914,7 @@ class StoreService {
         .map((c) => ({ ...c, table: this.db.tables.find((t) => t.id === c.tableId) || null }));
     }
     const { data, error } = await this.sb.from('waiter_calls')
-      .select('*, restaurant_tables(number,name)')
+      .select('*, restaurant_tables!waiter_calls_table_id_fkey(number,name)')
       .eq('restaurant_id', this.requireRestaurant().id)
       .order('created_at', { ascending: false }).limit(100);
     if (error) throw error;
@@ -946,7 +946,7 @@ class StoreService {
         .map((r) => ({ ...r, table: this.db.tables.find((t) => t.id === r.tableId) || null }));
     }
     const { data, error } = await this.sb.from('reviews')
-      .select('*, restaurant_tables(number,name)')
+      .select('*, restaurant_tables!reviews_table_id_fkey(number,name)')
       .eq('restaurant_id', this.requireRestaurant().id)
       .order('created_at', { ascending: false }).limit(200);
     if (error) throw error;
