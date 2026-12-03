@@ -1,0 +1,604 @@
+/* ============================================================
+   Restaurant Pro V2 · Capa responsive para teléfonos
+   Se carga al final para ajustar el panel y la carta QR sin
+   cambiar el diseño de escritorio.
+   ============================================================ */
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body {
+  max-width: 100%;
+}
+
+img,
+svg,
+video,
+canvas,
+model-viewer {
+  max-width: 100%;
+}
+
+.app-main,
+.page-content,
+.page-header,
+.dashboard-panel,
+.settings-card,
+.data-table-card,
+.chart-card,
+.pos-cart-panel,
+.member-info {
+  min-width: 0;
+}
+
+.page-content {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
+}
+
+/* Fondo del menú lateral en móvil */
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+body.sidebar-open {
+  overflow: hidden;
+}
+
+@media (min-width: 1025px) {
+  .sidebar-backdrop {
+    display: none !important;
+  }
+}
+
+/* ------------------------------------------------------------
+   Tabletas y teléfonos grandes
+   ------------------------------------------------------------ */
+@media (max-width: 1024px) {
+  .app-sidebar {
+    width: min(84vw, 300px);
+  }
+
+  .pos-layout,
+  .tables-layout,
+  .kitchen-layout,
+  .reports-layout,
+  .settings-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    height: auto;
+  }
+
+  .pos-catalog-side {
+    overflow: visible;
+  }
+
+  .pos-products-grid {
+    overflow: visible;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+
+  .pos-cart-items {
+    max-height: 45vh;
+  }
+
+  .pos-cart-actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--bg-surface);
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    z-index: 2;
+  }
+
+  .kanban {
+    grid-template-columns: repeat(4, minmax(84vw, 1fr));
+    gap: 10px;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .kanban-col {
+    scroll-snap-align: start;
+    min-height: auto;
+  }
+
+  .data-table-card.table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+
+  .data-table {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .data-table th,
+  .data-table td {
+    white-space: nowrap;
+  }
+}
+
+/* ------------------------------------------------------------
+   Teléfonos
+   ------------------------------------------------------------ */
+@media (max-width: 760px) {
+  /* Controles táctiles cómodos */
+  .btn,
+  .icon-btn,
+  .category-pill,
+  .filter-pill,
+  .period-btn,
+  .cat-btn,
+  .client-icon-btn,
+  .cart-qty-btn,
+  .client-back-btn {
+    min-height: 42px;
+  }
+
+  .btn-sm {
+    min-height: 38px;
+  }
+
+  /* Evita el zoom automático de iOS al enfocar un campo */
+  input,
+  select,
+  textarea,
+  .form-input,
+  .form-select,
+  .form-textarea {
+    font-size: 16px !important;
+  }
+
+  /* Barra superior */
+  .app-topbar {
+    height: 60px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .topbar-left {
+    gap: 8px;
+  }
+
+  .topbar-actions {
+    gap: 8px;
+  }
+
+  .topbar-date {
+    display: none;
+  }
+
+  .restaurant-switcher select {
+    max-width: 132px;
+    padding: 8px 10px;
+    font-size: 0.8rem;
+  }
+
+  .user-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 0.78rem;
+  }
+
+  .notif-panel {
+    top: 62px;
+    right: 8px;
+    width: calc(100vw - 16px);
+    max-height: 75vh;
+  }
+
+  /* Contenido */
+  .page-content {
+    padding: 16px 12px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .page-header {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .page-title {
+    font-size: 1.2rem;
+    gap: 8px;
+  }
+
+  .page-subtitle {
+    font-size: 0.82rem;
+  }
+
+  .page-header-actions {
+    width: 100%;
+  }
+
+  .page-header-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  /* Dashboard */
+  .metrics-grid {
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .metric-card {
+    padding: 14px;
+  }
+
+  .metric-value {
+    font-size: 1.5rem;
+  }
+
+  .dashboard-grid,
+  .dashboard-grid.two {
+    gap: 14px;
+    margin-top: 14px;
+  }
+
+  .dashboard-panel {
+    padding: 14px;
+  }
+
+  .chart-container {
+    height: 200px;
+  }
+
+  .chart-card {
+    padding: 14px;
+  }
+
+  /* Mesas: dos columnas legibles en vez de cinco recortadas */
+  .tables-summary {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .summary-chip {
+    padding: 11px;
+  }
+
+  .summary-chip strong {
+    font-size: 1.15rem;
+  }
+
+  .tables-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .table-card {
+    padding: 14px 8px;
+    gap: 8px;
+  }
+
+  .table-icon-circle {
+    width: 44px;
+    height: 44px;
+    font-size: 0.9rem;
+  }
+
+  .table-card-number {
+    font-size: 0.95rem;
+  }
+
+  .table-card-actions {
+    width: 100%;
+    gap: 5px;
+  }
+
+  .table-card-actions .btn {
+    min-width: 0;
+    padding: 8px 6px;
+    font-size: 0.72rem;
+  }
+
+  /* POS */
+  .pos-topbar-tools {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .pos-topbar-tools .search-box {
+    flex: 1 1 100%;
+  }
+
+  .pos-topbar-tools .search-box input {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .table-selector-pill {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .pos-cart-actions {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pos-cart-actions .btn {
+    width: 100%;
+  }
+
+  .pos-product-img {
+    height: 96px;
+  }
+
+  /* Cocina */
+  .kitchen-tabs {
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .kitchen-tabs > * {
+    white-space: nowrap;
+  }
+
+  .kitchen-card .btn,
+  .kitchen-card button {
+    min-height: 38px;
+  }
+
+  /* Tablas de datos: scroll horizontal limpio */
+  .data-table th,
+  .data-table td {
+    padding: 10px 12px;
+    font-size: 0.78rem;
+  }
+
+  .data-table td .btn {
+    padding: 7px 9px;
+    font-size: 0.72rem;
+  }
+
+  .data-table-card > div[style*="padding"] {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+
+  /* Reportes */
+  .period-filters {
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .period-btn {
+    white-space: nowrap;
+  }
+
+  .report-grid {
+    gap: 12px;
+  }
+
+  /* Ajustes y usuarios */
+  .settings-grid {
+    gap: 12px;
+  }
+
+  .settings-card {
+    padding: 14px;
+  }
+
+  .member-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .member-row .role-select {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  /* Modales: ocupan el ancho útil del teléfono */
+  .modal-content {
+    width: calc(100% - 16px);
+    max-width: none;
+    max-height: 92vh;
+    border-radius: 16px;
+  }
+
+  .modal-header,
+  .modal-body {
+    padding: 16px;
+  }
+
+  .modal-footer {
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+  }
+
+  .modal-footer .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .toast-container {
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 480px) {
+  .metrics-grid,
+  .report-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .table-card {
+    padding: 16px 12px;
+  }
+
+  .table-card-actions .btn {
+    padding: 9px 10px;
+    font-size: 0.78rem;
+  }
+
+  .client-hero {
+    padding: 18px;
+  }
+
+  .client-hero h1 {
+    font-size: 1.3rem;
+  }
+}
+
+/* ------------------------------------------------------------
+   Carta QR / cliente
+   ------------------------------------------------------------ */
+@media (max-width: 760px) {
+  .client-body {
+    padding-bottom: calc(120px + env(safe-area-inset-bottom));
+  }
+
+  .client-header-v2 {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .client-header-v2 .client-brand img {
+    height: 34px;
+    width: 34px;
+  }
+
+  .client-header-v2 .client-brand strong {
+    font-size: 0.88rem;
+  }
+
+  .client-header-v2 .client-brand small {
+    font-size: 0.64rem;
+  }
+
+  .client-icon-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .table-pill {
+    padding: 8px 10px;
+    font-size: 0.72rem;
+  }
+
+  .client-hero {
+    margin: 14px 12px 0;
+    padding: 18px;
+  }
+
+  .client-section {
+    padding: 16px 12px 0;
+  }
+
+  .client-dishes-grid {
+    gap: 10px;
+  }
+
+  .dish-card {
+    min-height: 104px;
+  }
+
+  .dish-img {
+    width: 96px;
+    height: 104px;
+  }
+
+  .btn-add-dish {
+    min-height: 42px;
+    padding: 9px 14px;
+    font-size: 0.82rem;
+  }
+
+  .featured-card {
+    flex-basis: 178px;
+  }
+
+  .featured-card img {
+    height: 100px;
+  }
+
+  .product-detail-media img {
+    height: 190px;
+  }
+
+  .product-detail-media model-viewer {
+    height: 230px;
+  }
+
+  .client-cart-bar {
+    width: calc(100% - 20px);
+    max-width: none;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    padding: 10px 12px;
+  }
+
+  .client-cart-bar .btn-view-order {
+    min-height: 40px;
+    padding: 8px 12px;
+  }
+
+  .order-tracker-screen {
+    padding: 14px 12px 32px;
+  }
+
+  .tracker-top {
+    margin-bottom: 14px;
+  }
+
+  .tracker-card {
+    padding: 14px;
+  }
+
+  .tracker-hero h1 {
+    font-size: 1.15rem;
+  }
+
+  .sheet-total-row {
+    font-size: 0.85rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .tables-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .client-header-v2 .client-brand small {
+    display: none;
+  }
+
+  .client-header-actions {
+    gap: 5px;
+  }
+
+  .client-icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .table-pill {
+    font-size: 0.68rem;
+    padding: 7px 8px;
+  }
+
+  .dish-img {
+    width: 84px;
+    height: 96px;
+  }
+
+  .dish-title {
+    font-size: 0.86rem;
+  }
+
+  .btn-add-dish {
+    padding: 8px 10px;
+    font-size: 0.76rem;
+  }
+}

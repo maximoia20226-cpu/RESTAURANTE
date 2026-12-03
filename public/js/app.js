@@ -147,7 +147,7 @@ async function navigate(page, { replaceHash = false } = {}) {
     else history.pushState(null, '', `#${page}`);
   }
   document.title = `${routes[page].title} · Restaurant Pro`;
-  $('#appSidebar')?.classList.remove('open');
+  setSidebarOpen(false);
 
   const content = $('#pageContent');
   content.innerHTML = `<div class="page-loading"><div class="loader-spinner"></div></div>`;
@@ -283,6 +283,14 @@ const search = debounce(async (query) => {
 /* ============================================================
    SHELL EVENTS
    ============================================================ */
+function setSidebarOpen(open) {
+  const sidebar = $('#appSidebar');
+  const backdrop = $('#sidebarBackdrop');
+  if (sidebar) sidebar.classList.toggle('open', Boolean(open));
+  if (backdrop) backdrop.hidden = !open;
+  document.body.classList.toggle('sidebar-open', Boolean(open));
+}
+
 function bindShellEvents() {
   $('#logoutBtn').addEventListener('click', async () => {
     const ok = await confirmDialog('Cerrar sesión', '¿Quieres salir del panel?', 'Salir');
@@ -292,7 +300,16 @@ function bindShellEvents() {
     toast('Sesión cerrada', 'success');
   });
 
-  $('#mobileMenuBtn').addEventListener('click', () => $('#appSidebar').classList.toggle('open'));
+  $('#mobileMenuBtn').addEventListener('click', () => {
+    setSidebarOpen(!$('#appSidebar').classList.contains('open'));
+  });
+  $('#sidebarBackdrop')?.addEventListener('click', () => setSidebarOpen(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setSidebarOpen(false);
+  });
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 1024) setSidebarOpen(false);
+  });
 
   $('#notifBtn').addEventListener('click', (e) => {
     e.stopPropagation();
