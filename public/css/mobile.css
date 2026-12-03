@@ -348,6 +348,16 @@ body.sidebar-open {
     min-height: 38px;
   }
 
+  /* Acciones de tarjetas (menú, mesas, etc.) */
+  .icon-action-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .menu-card-actions {
+    gap: 10px;
+  }
+
   /* Tablas de datos: scroll horizontal limpio */
   .data-table th,
   .data-table td {
@@ -562,6 +572,27 @@ body.sidebar-open {
 
   .sheet-total-row {
     font-size: 0.85rem;
+  }
+
+  .sheet-qty button {
+    width: 36px;
+    height: 36px;
+    font-size: 1rem;
+  }
+
+  .sheet-remove {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 6px 8px;
+  }
+
+  .sheet-content {
+    padding: 16px 14px calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .product-detail-title {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 }
 
