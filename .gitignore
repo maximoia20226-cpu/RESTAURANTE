@@ -1,0 +1,38 @@
+# Secretos / entornos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa
+id_rsa.pub
+
+# Artefactos
+node_modules/
+dist/
+build/
+.output/
+.vercel/
+.netlify/
+.cache/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Videos de referencia / assets pesados
+Nueva carpeta/
+*.mp4
+
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+*.tbl
+
+# Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

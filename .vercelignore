@@ -1,0 +1,26 @@
+# Videos de referencia: no forman parte del sitio y pesan demasiado.
+Nueva carpeta/
+*.mp4
+
+# El backend se ejecuta en Supabase, no en Vercel.
+supabase/
+
+# Documentación interna: no se sirve como archivo estático.
+*.md
+
+# Secretos
+.env
+.env.*
+.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa
+id_rsa.pub
+*.log
+*.bak
+
+.git/
+.gitignore
