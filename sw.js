@@ -3,7 +3,7 @@
    Estrategia: HTML network-first, estáticos stale-while-revalidate.
    Nunca cachea Supabase, Stripe ni peticiones que no sean GET.
    ============================================================ */
-const VERSION = 'rp-v2-9';
+const VERSION = 'rp-v2-10';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 
@@ -16,30 +16,30 @@ const SHELL = [
 ];
 
 const ASSETS = [
-  './public/css/style.css',
-  './public/css/app.css',
-  './public/css/cliente.css',
-  './public/css/cliente-v2.css',
-  './public/css/mobile.css',
-  './public/js/config.js',
-  './public/js/supabase-client.js',
-  './public/js/store.js',
-  './public/js/ui.js',
-  './public/js/charts.js',
-  './public/js/app.js',
-  './public/js/checkout.js',
-  './public/js/cliente.js',
-  './public/js/pages/dashboard.js',
-  './public/js/pages/pos.js',
-  './public/js/pages/tables.js',
-  './public/js/pages/kitchen.js',
-  './public/js/pages/calls.js',
-  './public/js/pages/menu.js',
-  './public/js/pages/reviews.js',
-  './public/js/pages/inventory.js',
-  './public/js/pages/purchases.js',
-  './public/js/pages/reports.js',
-  './public/js/pages/users.js',
+  './public/css/style.css?v=9',
+  './public/css/app.css?v=9',
+  './public/css/cliente.css?v=9',
+  './public/css/cliente-v2.css?v=9',
+  './public/css/mobile.css?v=9',
+  './public/js/config.js?v=9',
+  './public/js/supabase-client.js?v=9',
+  './public/js/store.js?v=9',
+  './public/js/ui.js?v=9',
+  './public/js/charts.js?v=9',
+  './public/js/app.js?v=9',
+  './public/js/checkout.js?v=9',
+  './public/js/cliente.js?v=9',
+  './public/js/pages/dashboard.js?v=9',
+  './public/js/pages/pos.js?v=9',
+  './public/js/pages/tables.js?v=9',
+  './public/js/pages/kitchen.js?v=9',
+  './public/js/pages/calls.js?v=9',
+  './public/js/pages/menu.js?v=9',
+  './public/js/pages/reviews.js?v=9',
+  './public/js/pages/inventory.js?v=9',
+  './public/js/pages/purchases.js?v=9',
+  './public/js/pages/reports.js?v=9',
+  './public/js/pages/users.js?v=9',
   './public/img/logo.svg',
   './public/img/burger.svg',
   './public/img/pizza.svg',
@@ -63,7 +63,12 @@ self.addEventListener('install', (event) => {
       } catch { /* sin conexión */ }
     }));
     const assets = await caches.open(ASSET_CACHE);
-    await Promise.all(ASSETS.map((url) => assets.add(url).catch(() => {})));
+    await Promise.all(ASSETS.map(async (url) => {
+      try {
+        const res = await fetch(new Request(url, { cache: 'reload' }));
+        if (res.ok && !res.redirected) await assets.put(url, res);
+      } catch { /* sin conexión */ }
+    }));
     await self.skipWaiting();
   })());
 });
