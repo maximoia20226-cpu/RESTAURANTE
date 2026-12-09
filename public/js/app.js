@@ -1,6 +1,6 @@
 import { CONFIG, useDemoMode, setDemoMode } from './config.js';
 import { store } from './store.js';
-import { playNotificationSound, shouldPlayStaffNotification } from './notifications.js?v=2';
+import { playNotificationSound, shouldPlayStaffNotification } from './notifications.js?v=3';
 import {
   $, $$, escapeHtml, money, formatDate, timeAgo, initials, roleLabel,
   toast, modal, confirmDialog, loading, debounce, statusLabel, statusClass,
@@ -9,8 +9,8 @@ import {
 import dashboardPage from './pages/dashboard.js';
 import posPage from './pages/pos.js';
 import tablesPage from './pages/tables.js';
-import kitchenPage from './pages/kitchen.js?v=12';
-import callsPage from './pages/calls.js?v=12';
+import kitchenPage from './pages/kitchen.js?v=13';
+import callsPage from './pages/calls.js?v=13';
 import menuPage from './pages/menu.js';
 import reviewsPage from './pages/reviews.js';
 import inventoryPage from './pages/inventory.js';
