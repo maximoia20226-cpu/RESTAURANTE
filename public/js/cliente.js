@@ -207,7 +207,7 @@ function renderShell() {
   }
   $('#clientRestaurantName').textContent = restaurant.name || CONFIG.brand;
   $('#clientRestaurantSub').textContent = hasTable()
-    ? `Mesa ${state.table.name || state.table.number} · pide desde tu celular`
+    ? `${state.table.name || `Mesa ${state.table.number}`} · pide desde tu celular`
     : 'Carta digital';
   $('#clientTableBadge').textContent = hasTable()
     ? (state.table.name || `Mesa ${state.table.number}`)

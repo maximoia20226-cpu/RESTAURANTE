@@ -421,7 +421,7 @@ body { overflow-x: hidden; }
 .member-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--primary-gradient); color: #111; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.75rem; }
 .member-info { flex: 1; min-width: 0; }
 .member-info strong { display: block; color: #fff; font-size: 0.84rem; }
-.member-info span { display: block; color: var(--text-muted); font-size: 0.72rem; overflow: hidden; text-overflow: ellipsis; }
+.member-info > span { display: block; color: var(--text-muted); font-size: 0.72rem; overflow: hidden; text-overflow: ellipsis; }
 .plan-box {
   background: linear-gradient(135deg, rgba(245,158,11,.16), rgba(245,158,11,.04));
   border: 1px solid rgba(245,158,11,.35);

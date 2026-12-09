@@ -296,6 +296,7 @@ body.sidebar-open {
 
   /* Mesas: dos columnas legibles en vez de cinco recortadas */
   .tables-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 14px;
   }
@@ -504,6 +505,23 @@ body.sidebar-open {
 /* ------------------------------------------------------------
    Carta QR / cliente
    ------------------------------------------------------------ */
+/* Carruseles: se deslizan sin barra visible */
+.pos-categories-pills,
+.kanban,
+.period-filters,
+.client-categories,
+.client-featured {
+  scrollbar-width: none;
+}
+
+.pos-categories-pills::-webkit-scrollbar,
+.kanban::-webkit-scrollbar,
+.period-filters::-webkit-scrollbar,
+.client-categories::-webkit-scrollbar,
+.client-featured::-webkit-scrollbar {
+  display: none;
+}
+
 @media (max-width: 760px) {
   .client-body {
     padding-bottom: calc(120px + env(safe-area-inset-bottom));
@@ -514,22 +532,37 @@ body.sidebar-open {
     gap: 8px;
   }
 
+  .client-header-v2 .client-brand {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
   .client-header-v2 .client-brand img {
     height: 34px;
     width: 34px;
+    flex: 0 0 auto;
   }
 
   .client-header-v2 .client-brand strong {
-    font-size: 0.88rem;
+    font-size: 0.85rem;
+    max-width: 110px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .client-header-v2 .client-brand small {
-    font-size: 0.64rem;
+    display: none;
+  }
+
+  .client-header-actions {
+    gap: 6px;
+    flex: 0 0 auto;
   }
 
   .client-icon-btn {
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
   }
 
   .table-pill {
@@ -620,8 +653,8 @@ body.sidebar-open {
   }
 
   .sheet-remove {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 40px;
+    min-height: 40px;
     padding: 6px 8px;
   }
 

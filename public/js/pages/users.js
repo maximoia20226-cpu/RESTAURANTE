@@ -62,7 +62,7 @@ export default {
         <div>
           <div class="data-table-card">
             <div style="padding:18px 20px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between">
-              <div><h3 style="color:#fff;font-size:1.05rem">Equipo del local</h3><p class="text-muted" style="font-size:.76rem">${members.length} usuarios con acceso</p></div>
+              <div><h3 style="color:#fff;font-size:1.05rem">Equipo del local</h3><p class="text-muted" style="font-size:.76rem">${members.length} ${members.length === 1 ? 'usuario' : 'usuarios'} con acceso</p></div>
               <button class="btn btn-primary btn-sm" id="inviteBtn">+ Invitar usuario</button>
             </div>
             <div style="padding:0 20px">${renderMembers()}</div>
