@@ -1,5 +1,5 @@
 import { store } from '../store.js';
-import { isNotificationSoundEnabled, toggleNotificationSound } from '../notifications.js?v=3';
+import { activatePushNotifications, isNotificationSoundEnabled, toggleNotificationSound } from '../notifications.js?v=4';
 import {
   $, $$, escapeHtml, pageHeader, toast, loading, timeAgo, statusLabel,
   statusClass, emptyState,
@@ -8,6 +8,7 @@ import {
 export default {
   async render(container, ctx) {
     const calls = await store.getWaiterCalls();
+    const canEnablePhoneAlerts = !store.isDemo() && ['waiter', 'kitchen'].includes(store.getRole());
     let filter = 'pending';
 
     const render = () => {
@@ -19,6 +20,7 @@ export default {
       container.innerHTML = `
         ${pageHeader('Llamados del salón', 'Clientes que necesitan asistencia', `
           <button class="btn btn-secondary" id="callsSound">${isNotificationSoundEnabled() ? '🔔 Sonido activo' : '🔕 Sonido apagado'}</button>
+          ${canEnablePhoneAlerts ? '<button class="btn btn-secondary" id="callsPush">📱 Activar avisos del teléfono</button>' : ''}
           <button class="btn btn-secondary" id="callsRefresh">↻ Actualizar</button>
         `)}
         <div class="tables-summary">
@@ -53,6 +55,17 @@ export default {
       $('#callsSound').addEventListener('click', () => {
         const enabled = toggleNotificationSound();
         $('#callsSound').textContent = enabled ? '🔔 Sonido activo' : '🔕 Sonido apagado';
+      });
+      $('#callsPush')?.addEventListener('click', async () => {
+        try {
+          loading(true);
+          await activatePushNotifications(store);
+          toast('Avisos activados en este teléfono.', 'success');
+        } catch (error) {
+          toast(error.message, 'error');
+        } finally {
+          loading(false);
+        }
       });
       $('#callsRefresh').addEventListener('click', () => ctx.refresh());
     };

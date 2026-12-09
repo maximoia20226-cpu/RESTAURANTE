@@ -11,6 +11,7 @@
 export const CONFIG = {
   supabaseUrl: 'https://eeswqbrjbihbulpkzwjk.supabase.co',
   supabaseAnonKey: 'sb_publishable_4W0g6FDNz2-F-d8FKUKcGQ_kPTejqPN',
+  notificationVapidPublicKey: 'BNx-GQUrVnQYmQ1M7dA5D1HIKbJf__PwpYt7K6WrfYJpFdaT0Qv0gX8lGQl6hLqBq0ggB3y4dBizqOTHxiDfYwk',
 
   // Opcional. Stripe publishable key puede ser pública. STRIPE_SECRET_KEY NUNCA aquí.
   stripePublishableKey: '',

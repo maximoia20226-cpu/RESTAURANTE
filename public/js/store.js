@@ -362,6 +362,7 @@ class StoreService {
       emit('logout');
       return;
     }
+    await this.removePushSubscription();
     if (this.sb) await this.sb.auth.signOut();
     this.state.user = null;
     this.state.profile = null;
@@ -370,6 +371,47 @@ class StoreService {
     this.state.restaurants = [];
     if (realtimeChannel) { this.sb.removeChannel(realtimeChannel); realtimeChannel = null; }
     emit('logout');
+  }
+
+  async savePushSubscription(subscription) {
+    if (this.demo) throw new Error('Las notificaciones push requieren una cuenta conectada a Supabase.');
+    const restaurant = this.requireRestaurant();
+    const user = this.state.user;
+    const role = this.getRole();
+    if (!user?.id || !['waiter', 'kitchen'].includes(role)) {
+      throw new Error('Solo Cocina y Mesero pueden activar estos avisos.');
+    }
+
+    const payload = typeof subscription?.toJSON === 'function' ? subscription.toJSON() : subscription;
+    if (!payload?.endpoint || !payload?.keys?.p256dh || !payload?.keys?.auth) {
+      throw new Error('El navegador devolvió una suscripción de notificaciones inválida.');
+    }
+
+    const { error } = await this.sb.from('push_subscriptions').upsert({
+      user_id: user.id,
+      restaurant_id: restaurant.id,
+      role,
+      endpoint: payload.endpoint,
+      subscription: payload,
+    }, { onConflict: 'user_id,restaurant_id,endpoint' });
+    if (error) throw new Error(`No se pudo registrar este teléfono: ${error.message}`);
+  }
+
+  async removePushSubscription() {
+    if (this.demo || !this.sb || !this.state.user?.id || !this.state.restaurant?.id
+      || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) return;
+
+    const { error } = await this.sb.from('push_subscriptions').delete()
+      .eq('user_id', this.state.user.id)
+      .eq('restaurant_id', this.state.restaurant.id)
+      .eq('endpoint', subscription.endpoint);
+    if (error) throw new Error(`No se pudo desactivar este teléfono: ${error.message}`);
+    const unsubscribed = await subscription.unsubscribe();
+    if (!unsubscribed) throw new Error('No se pudo cancelar la suscripción de este teléfono.');
   }
 
   async resetPassword(email) {

@@ -26,6 +26,7 @@ Sistema completo de gestión para restaurantes: **carta QR**, pedidos desde el c
 - Mesas: estado en vivo, comandas abiertas, QR por mesa, regenerar token.
 - Cocina: tablero Kanban con columnas, tiempos y sonido de comanda nueva.
 - Llamados: pendientes, en atención y resueltos.
+- Avisos para Cocina y Mesero: sonido y vibración en primer plano, notificaciones push en segundo plano.
 - Carta: CRUD de platos y categorías, fotos, modelos 4D, disponibilidad y destacados.
 - Reseñas: promedio, distribución por estrellas y moderación.
 - Inventario: stock, mínimos, costos, ajustes y movimientos.
@@ -211,6 +212,24 @@ https://TU-PROYECTO.supabase.co/functions/v1/stripe-webhook
 6. Copia el signing secret (`whsec_...`) a `STRIPE_WEBHOOK_SECRET`.
 
 Si no configuras Stripe, la carta sigue funcionando: el cliente puede pedir la cuenta al mesero y el cobro se hace desde el panel (efectivo, tarjeta, transferencia o QR).
+
+### Avisos push en el teléfono
+
+1. En un proyecto ya configurado, ejecuta `supabase/push-notifications.sql`; habilita `pg_net`, crea tablas protegidas y registra triggers para pedidos, llamados y solicitudes de cuenta. Para una instalación nueva, `supabase/schema.sql` ya incluye estos cambios.
+2. Despliega `supabase/functions/push-notify` con `verify_jwt = false`. La función valida cada evento contra el registro privado creado por el trigger.
+3. En **Supabase → Edge Functions → Secrets**, configura `PUSH_VAPID_PUBLIC_KEY` con la clave pública de `public/js/config.js` y `PUSH_VAPID_PRIVATE_KEY` con la clave privada VAPID. La privada nunca se guarda en Git.
+4. En un teléfono, inicia sesión como Mesero o Cocina, abre **Cocina** o **Llamados** y pulsa **Activar avisos del teléfono**. El navegador solicitará permiso explícito.
+
+La app debe instalarse en la pantalla de inicio en iPhone/iPad y tener permiso de notificaciones. El sistema operativo puede silenciar alertas según sus ajustes; la vibración push depende del soporte del dispositivo. No se puede pedir permiso desde el servidor ni activar avisos en un teléfono sin la acción del usuario.
+
+### Avisos push en el teléfono
+
+1. Ejecuta la versión actualizada de `supabase/schema.sql`; habilita `pg_net`, crea las tablas protegidas y registra triggers para pedidos, llamados y solicitudes de cuenta.
+2. Despliega `supabase/functions/push-notify` con `verify_jwt = false`. La función valida el evento contra el registro privado del trigger antes de enviar.
+3. En **Supabase → Edge Functions → Secrets**, configura `PUSH_VAPID_PUBLIC_KEY` con la clave pública de `public/js/config.js` y `PUSH_VAPID_PRIVATE_KEY` con la clave privada VAPID. La privada nunca se guarda en Git.
+4. En un teléfono, inicia sesión como Mesero o Cocina, abre **Cocina** o **Llamados** y pulsa **Activar avisos del teléfono**. El navegador solicitará permiso explícito.
+
+La app debe instalarse en la pantalla de inicio en iPhone/iPad y tener permiso de notificaciones. El sistema operativo puede silenciar alertas según sus ajustes; vibración push depende del soporte del dispositivo. No se puede pedir permiso desde el servidor ni activar avisos en un teléfono sin la acción del usuario.
 
 ---
 

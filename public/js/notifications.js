@@ -1,7 +1,62 @@
+import { CONFIG } from './config.js';
+
 const SOUND_KEY = 'rp_notification_sound';
 const previousPreference = localStorage.getItem(SOUND_KEY) ?? localStorage.getItem('rp_kitchen_sound');
 let soundEnabled = previousPreference !== '0';
 let audioContext = null;
+const VIBRATION_PATTERN = [250, 100, 250, 100, 450];
+
+function decodeApplicationServerKey(value) {
+  const padding = '='.repeat((4 - (value.length % 4)) % 4);
+  const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+}
+
+export async function activatePushNotifications(store) {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    throw new Error('Este navegador no admite notificaciones push. Prueba con Chrome o instala la app desde el navegador.');
+  }
+  if (!CONFIG.notificationVapidPublicKey) {
+    throw new Error('Las notificaciones del teléfono todavía no están configuradas.');
+  }
+  if (Notification.permission === 'denied') {
+    throw new Error('Las notificaciones están bloqueadas. Actívalas en los ajustes del navegador o del teléfono.');
+  }
+
+  const permission = Notification.permission === 'granted'
+    ? 'granted'
+    : await Notification.requestPermission();
+  if (permission !== 'granted') throw new Error('No se concedió permiso para mostrar notificaciones.');
+
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.getSubscription()
+    || await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: decodeApplicationServerKey(CONFIG.notificationVapidPublicKey),
+    });
+  let endpoint;
+  try {
+    endpoint = new URL(subscription.endpoint);
+  } catch {
+    throw new Error('El navegador devolvió una dirección de notificación inválida.');
+  }
+  const allowedHosts = [
+    'fcm.googleapis.com',
+    'updates.push.services.mozilla.com',
+    'web.push.apple.com',
+  ];
+  if (endpoint.protocol !== 'https:' || endpoint.port
+    || (!allowedHosts.includes(endpoint.hostname) && !endpoint.hostname.endsWith('.notify.windows.com'))) {
+    throw new Error('El navegador devolvió un servidor de notificaciones no admitido.');
+  }
+  await store.savePushSubscription(subscription);
+  return subscription;
+}
+
+export function vibrateNotification() {
+  if (typeof navigator.vibrate !== 'function') return false;
+  return navigator.vibrate(VIBRATION_PATTERN);
+}
 
 function getAudioContext() {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -78,20 +133,25 @@ export function playNotificationSound() {
       const gain = context.createGain();
       const start = context.currentTime;
       oscillator.type = 'square';
-      oscillator.frequency.setValueAtTime(880, start);
-      oscillator.frequency.setValueAtTime(1180, start + 0.28);
+      oscillator.frequency.setValueAtTime(740, start);
+      oscillator.frequency.setValueAtTime(988, start + 0.18);
+      oscillator.frequency.setValueAtTime(740, start + 0.36);
       gain.gain.setValueAtTime(0.0001, start);
       gain.gain.exponentialRampToValueAtTime(1, start + 0.015);
-      gain.gain.setValueAtTime(1, start + 0.17);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.2);
-      gain.gain.setValueAtTime(0.0001, start + 0.28);
-      gain.gain.exponentialRampToValueAtTime(1, start + 0.3);
-      gain.gain.setValueAtTime(1, start + 0.45);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.48);
+      gain.gain.setValueAtTime(1, start + 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+      gain.gain.setValueAtTime(0.0001, start + 0.18);
+      gain.gain.exponentialRampToValueAtTime(1, start + 0.195);
+      gain.gain.setValueAtTime(1, start + 0.27);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+      gain.gain.setValueAtTime(0.0001, start + 0.36);
+      gain.gain.exponentialRampToValueAtTime(1, start + 0.375);
+      gain.gain.setValueAtTime(1, start + 0.44);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.47);
       oscillator.connect(gain);
       gain.connect(context.destination);
       oscillator.start();
-      oscillator.stop(start + 0.5);
+      oscillator.stop(start + 0.49);
       oscillator.onended = () => {
         oscillator.disconnect();
         gain.disconnect();

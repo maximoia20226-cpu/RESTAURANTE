@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { openCheckout } from '../checkout.js';
-import { isNotificationSoundEnabled, toggleNotificationSound } from '../notifications.js?v=3';
+import { activatePushNotifications, isNotificationSoundEnabled, toggleNotificationSound } from '../notifications.js?v=4';
 import {
   $, $$, escapeHtml, money, pageHeader, toast, loading, elapsed, emptyState,
   statusLabel, statusClass, timeAgo,
@@ -20,12 +20,14 @@ export default {
       { key: 'served', title: 'Servidos', hint: 'Entregados', icon: '🍽️' },
     ];
     const canCollect = ctx.can('owner', 'admin', 'cashier');
+    const canEnablePhoneAlerts = !store.isDemo() && ['waiter', 'kitchen'].includes(store.getRole());
 
     const byStatus = (status) => active.filter((o) => (o.kitchenStatus || o.status) === status);
 
     container.innerHTML = `
       ${pageHeader('Cocina en vivo', 'Las comandas se actualizan automáticamente', `
         <button class="btn btn-secondary" id="kitchenSound">${isNotificationSoundEnabled() ? '🔔 Sonido activo' : '🔕 Sonido apagado'}</button>
+        ${canEnablePhoneAlerts ? '<button class="btn btn-secondary" id="kitchenPush">📱 Activar avisos del teléfono</button>' : ''}
         <button class="btn btn-secondary" id="kitchenRefresh">↻ Actualizar</button>
       `)}
       <div class="tables-summary">
@@ -88,6 +90,17 @@ export default {
     $('#kitchenSound').addEventListener('click', () => {
       const enabled = toggleNotificationSound();
       $('#kitchenSound').textContent = enabled ? '🔔 Sonido activo' : '🔕 Sonido apagado';
+    });
+    $('#kitchenPush')?.addEventListener('click', async () => {
+      try {
+        loading(true);
+        await activatePushNotifications(store);
+        toast('Avisos activados en este teléfono.', 'success');
+      } catch (error) {
+        toast(error.message, 'error');
+      } finally {
+        loading(false);
+      }
     });
     $('#kitchenRefresh').addEventListener('click', () => ctx.refresh());
 

@@ -1,6 +1,6 @@
 import { CONFIG, useDemoMode, setDemoMode } from './config.js';
 import { store } from './store.js';
-import { playNotificationSound, shouldPlayStaffNotification } from './notifications.js?v=3';
+import { playNotificationSound, shouldPlayStaffNotification, vibrateNotification } from './notifications.js?v=4';
 import {
   $, $$, escapeHtml, money, formatDate, timeAgo, initials, roleLabel,
   toast, modal, confirmDialog, loading, debounce, statusLabel, statusClass,
@@ -9,8 +9,8 @@ import {
 import dashboardPage from './pages/dashboard.js';
 import posPage from './pages/pos.js';
 import tablesPage from './pages/tables.js';
-import kitchenPage from './pages/kitchen.js?v=13';
-import callsPage from './pages/calls.js?v=13';
+import kitchenPage from './pages/kitchen.js?v=14';
+import callsPage from './pages/calls.js?v=14';
 import menuPage from './pages/menu.js';
 import reviewsPage from './pages/reviews.js';
 import inventoryPage from './pages/inventory.js';
@@ -317,9 +317,13 @@ function bindShellEvents() {
   $('#logoutBtn').addEventListener('click', async () => {
     const ok = await confirmDialog('Cerrar sesión', '¿Quieres salir del panel?', 'Salir');
     if (!ok) return;
-    await store.signOut();
-    showLogin();
-    toast('Sesión cerrada', 'success');
+    try {
+      await store.signOut();
+      showLogin();
+      toast('Sesión cerrada', 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   });
 
   $('#mobileMenuBtn').addEventListener('click', () => {
@@ -378,7 +382,10 @@ function bindShellEvents() {
     if (event === 'login') { if (!booted) { booted = true; } showApp(); }
     if (event === 'logout') showLogin();
     if (event === 'restaurant') renderRestaurantSwitcher();
-    if (shouldPlayStaffNotification(event, detail, store.getRole())) playNotificationSound();
+    if (shouldPlayStaffNotification(event, detail, store.getRole())) {
+      playNotificationSound();
+      vibrateNotification();
+    }
     if (['order', 'payment', 'call', 'realtime', 'review', 'restaurant'].includes(event)) {
       updateBadges();
       if (routes[currentPage]?.live) renderRoute(currentPage);

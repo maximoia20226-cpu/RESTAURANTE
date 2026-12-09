@@ -3,7 +3,7 @@
    Estrategia: HTML network-first, estáticos stale-while-revalidate.
    Nunca cachea Supabase, Stripe ni peticiones que no sean GET.
    ============================================================ */
-const VERSION = 'rp-v2-19';
+const VERSION = 'rp-v2-20';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 
@@ -21,20 +21,20 @@ const ASSETS = [
   './public/css/cliente.css?v=10',
   './public/css/cliente-v2.css?v=10',
   './public/css/mobile.css?v=10',
-  './public/js/config.js?v=10',
+  './public/js/config.js?v=11',
   './public/js/supabase-client.js?v=10',
-  './public/js/store.js?v=10',
+  './public/js/store.js?v=11',
   './public/js/ui.js?v=10',
   './public/js/charts.js?v=10',
-  './public/js/app.js?v=14',
-  './public/js/notifications.js?v=3',
+  './public/js/app.js?v=15',
+  './public/js/notifications.js?v=4',
   './public/js/checkout.js?v=10',
   './public/js/cliente.js?v=10',
   './public/js/pages/dashboard.js?v=10',
   './public/js/pages/pos.js?v=10',
   './public/js/pages/tables.js?v=10',
-  './public/js/pages/kitchen.js?v=13',
-  './public/js/pages/calls.js?v=13',
+  './public/js/pages/kitchen.js?v=14',
+  './public/js/pages/calls.js?v=14',
   './public/js/pages/menu.js?v=10',
   './public/js/pages/reviews.js?v=10',
   './public/js/pages/inventory.js?v=10',
@@ -79,6 +79,51 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k)));
     await self.clients.claim();
+  })());
+});
+
+self.addEventListener('push', (event) => {
+  event.waitUntil((async () => {
+    let payload = {};
+    try {
+      payload = event.data?.json() || {};
+    } catch (error) {
+      console.warn('Aviso push con formato inválido', error);
+    }
+
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (windows.some((client) => {
+      if (client.visibilityState !== 'visible') return false;
+      const path = new URL(client.url).pathname;
+      return path === '/' || path.endsWith('/index.html');
+    })) return;
+
+    await self.registration.showNotification(payload.title || 'Restaurant Pro', {
+      body: payload.body || 'Hay una novedad en el restaurante.',
+      icon: '/public/img/logo.svg',
+      badge: '/public/img/logo.svg',
+      vibrate: [250, 100, 250, 100, 450],
+      tag: payload.tag || 'restaurant-pro-alert',
+      renotify: true,
+      data: { url: payload.url || '/index.html#calls' },
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const requestedUrl = new URL(event.notification.data?.url || '/index.html', self.location.origin);
+    const targetUrl = requestedUrl.origin === self.location.origin
+      ? requestedUrl.href
+      : new URL('/index.html', self.location.origin).href;
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) {
+      if (typeof client.focus !== 'function') continue;
+      if (typeof client.navigate === 'function') await client.navigate(targetUrl);
+      return client.focus();
+    }
+    return self.clients.openWindow(targetUrl);
   })());
 });
 

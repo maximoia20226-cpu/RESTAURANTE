@@ -13,3 +13,7 @@ enable_confirmations = true
 [auth.password]
 # Supabase minimum password length; app admin-create-user exige >=12.
 minimum_password_length = 12
+
+[functions.push-notify]
+# La función valida cada evento contra una fila de la base de datos creada por un trigger.
+verify_jwt = false
