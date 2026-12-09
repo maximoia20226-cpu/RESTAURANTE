@@ -3,7 +3,8 @@ import { CONFIG } from './config.js';
 const SOUND_KEY = 'rp_notification_sound';
 const previousPreference = localStorage.getItem(SOUND_KEY) ?? localStorage.getItem('rp_kitchen_sound');
 let soundEnabled = previousPreference !== '0';
-let audioContext = null;
+let notificationAudio = null;
+let audioUnlocked = false;
 const VIBRATION_PATTERN = [250, 100, 250, 100, 450];
 
 function decodeApplicationServerKey(value) {
@@ -58,24 +59,42 @@ export function vibrateNotification() {
   return navigator.vibrate(VIBRATION_PATTERN);
 }
 
-function getAudioContext() {
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass) return null;
-  if (!audioContext) {
-    try {
-      audioContext = new AudioContextClass();
-    } catch (error) {
-      console.warn('No se pudo iniciar el audio de notificaciones', error);
-      return null;
-    }
+function getNotificationAudio() {
+  if (typeof Audio !== 'function') return null;
+  if (!notificationAudio) {
+    notificationAudio = new Audio('/public/audio/restaurant-alert.mp3?v=1');
+    notificationAudio.preload = 'auto';
+    notificationAudio.volume = 1;
   }
-  return audioContext;
+  return notificationAudio;
 }
 
 function unlockAudio() {
-  const context = getAudioContext();
-  if (context?.state === 'suspended') {
-    context.resume().catch((error) => console.warn('No se pudo habilitar el audio', error));
+  const audio = getNotificationAudio();
+  if (!audio || audioUnlocked) return;
+
+  try {
+    audio.muted = true;
+    const playback = audio.play();
+    if (!playback) {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.muted = false;
+      audioUnlocked = true;
+      return;
+    }
+    playback.then(() => {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.muted = false;
+      audioUnlocked = true;
+    }).catch((error) => {
+      audio.muted = false;
+      console.warn('No se pudo habilitar el audio de notificaciones', error);
+    });
+  } catch (error) {
+    audio.muted = false;
+    console.warn('No se pudo habilitar el audio de notificaciones', error);
   }
 }
 
@@ -120,50 +139,17 @@ export function toggleNotificationSound() {
 
 export function playNotificationSound() {
   if (!soundEnabled) return;
-  const context = getAudioContext();
-  if (!context) {
+  const audio = getNotificationAudio();
+  if (!audio) {
     console.warn('Este navegador no admite audio de notificaciones');
     return;
   }
 
-  const play = () => {
-    if (!soundEnabled) return;
-    try {
-      const duration = 0.24;
-      const pulses = [
-        { delay: 0, from: 660, to: 1180 },
-        { delay: 0.32, from: 1180, to: 660 },
-        { delay: 0.64, from: 660, to: 1180 },
-      ];
-
-      pulses.forEach(({ delay, from, to }) => {
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        const start = context.currentTime + delay;
-        oscillator.type = 'sawtooth';
-        oscillator.frequency.setValueAtTime(from, start);
-        oscillator.frequency.exponentialRampToValueAtTime(to, start + duration);
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(1, start + 0.015);
-        gain.gain.setValueAtTime(1, start + duration - 0.045);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-        oscillator.connect(gain);
-        gain.connect(context.destination);
-        oscillator.start(start);
-        oscillator.stop(start + duration);
-        oscillator.onended = () => {
-          oscillator.disconnect();
-          gain.disconnect();
-        };
-      });
-    } catch (error) {
-      console.warn('No se pudo reproducir el sonido de notificación', error);
-    }
-  };
-
-  if (context.state === 'running') {
-    play();
-  } else {
-    context.resume().then(play).catch((error) => console.warn('No se pudo habilitar el audio', error));
+  try {
+    audio.currentTime = 0;
+    const playback = audio.play();
+    playback?.catch((error) => console.warn('No se pudo reproducir el sonido de notificación', error));
+  } catch (error) {
+    console.warn('No se pudo reproducir el sonido de notificación', error);
   }
 }

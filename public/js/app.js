@@ -1,6 +1,6 @@
 import { CONFIG, useDemoMode, setDemoMode } from './config.js';
 import { store } from './store.js';
-import { playNotificationSound, shouldPlayStaffNotification, vibrateNotification } from './notifications.js?v=5';
+import { playNotificationSound, shouldPlayStaffNotification, vibrateNotification } from './notifications.js?v=6';
 import {
   $, $$, escapeHtml, money, formatDate, timeAgo, initials, roleLabel,
   toast, modal, confirmDialog, loading, debounce, statusLabel, statusClass,

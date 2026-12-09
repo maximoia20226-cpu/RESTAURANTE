@@ -26,7 +26,7 @@ Sistema completo de gestión para restaurantes: **carta QR**, pedidos desde el c
 - Mesas: estado en vivo, comandas abiertas, QR por mesa, regenerar token.
 - Cocina: tablero Kanban con columnas, tiempos y sonido de comanda nueva.
 - Llamados: pendientes, en atención y resueltos.
-- Avisos para Cocina y Mesero: sonido y vibración en primer plano, notificaciones push en segundo plano.
+- Avisos para Cocina y Mesero: audio personalizado y vibración en primer plano; notificaciones push en segundo plano, cuyo tono depende del sistema operativo.
 - Carta: CRUD de platos y categorías, fotos, modelos 4D, disponibilidad y destacados.
 - Reseñas: promedio, distribución por estrellas y moderación.
 - Inventario: stock, mínimos, costos, ajustes y movimientos.
