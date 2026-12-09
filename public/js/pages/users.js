@@ -128,7 +128,7 @@ export default {
         body: `<form id="inviteForm" class="form-grid">
           <div class="form-group full" style="margin:0"><label class="form-label">Nombre completo</label><input class="form-input plain" name="fullName" required></div>
           <div class="form-group full" style="margin:0"><label class="form-label">Correo</label><input class="form-input plain" name="email" type="email" required></div>
-          <div class="form-group full" style="margin:0"><label class="form-label">Contraseña temporal</label><input class="form-input plain" name="password" type="password" minlength="8" required><div class="form-hint">Mínimo 8 caracteres. El usuario podrá cambiarla después.</div></div>
+          <div class="form-group full" style="margin:0"><label class="form-label">Contraseña temporal</label><input class="form-input plain" name="password" type="password" minlength="12" maxlength="200" required><div class="form-hint">Mínimo 12 caracteres. El usuario podrá cambiarla después.</div></div>
           <div class="form-group full" style="margin:0"><label class="form-label">Rol</label><select class="form-select" name="role">${ROLES.filter(([v]) => v !== 'owner').map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
         </form>`,
         footer: `<button class="btn btn-secondary" data-modal-close>Cancelar</button><button class="btn btn-primary" id="saveInvite">Crear usuario</button>`,
