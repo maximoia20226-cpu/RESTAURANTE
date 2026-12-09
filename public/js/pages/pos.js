@@ -75,21 +75,25 @@ export default {
             <div class="summary-row total"><span>Total</span><span id="posTotal">${money(0, currency)}</span></div>
           </div>
           <div class="pos-cart-actions">
-            <div class="form-grid" style="gap:8px;margin-bottom:8px">
-              <input class="form-input plain" id="posCustomer" placeholder="Cliente (opcional)" style="padding:9px 11px;font-size:.8rem">
-              <select class="form-select" id="posTipRate" style="padding:9px 11px;font-size:.8rem">
-                <option value="0">Sin propina</option>
-                <option value="10">Propina 10%</option>
-                <option value="15">Propina 15%</option>
-                <option value="20">Propina 20%</option>
-              </select>
+            <div class="pos-cart-fields">
+              <div class="form-grid" style="gap:8px">
+                <input class="form-input plain" id="posCustomer" placeholder="Cliente (opcional)" style="padding:9px 11px;font-size:.8rem">
+                <select class="form-select" id="posTipRate" style="padding:9px 11px;font-size:.8rem">
+                  <option value="0">Sin propina</option>
+                  <option value="10">Propina 10%</option>
+                  <option value="15">Propina 15%</option>
+                  <option value="20">Propina 20%</option>
+                </select>
+              </div>
+              <div class="form-grid" style="gap:8px">
+                <input class="form-input plain" id="posDiscountInput" type="number" min="0" step="0.01" value="0" placeholder="Descuento" style="padding:9px 11px;font-size:.8rem">
+                <input class="form-input plain" id="posNotes" placeholder="Nota para cocina" style="padding:9px 11px;font-size:.8rem">
+              </div>
             </div>
-            <div class="form-grid" style="gap:8px;margin-bottom:8px">
-              <input class="form-input plain" id="posDiscountInput" type="number" min="0" step="0.01" value="0" placeholder="Descuento" style="padding:9px 11px;font-size:.8rem">
-              <input class="form-input plain" id="posNotes" placeholder="Nota para cocina" style="padding:9px 11px;font-size:.8rem">
+            <div class="pos-cart-buttons">
+              <button class="btn btn-secondary w-full" id="posCreate">Crear pedido</button>
+              ${ctx.can('owner', 'admin', 'cashier') ? '<button class="btn btn-success w-full" id="posCreatePay">Crear y cobrar</button>' : ''}
             </div>
-            <button class="btn btn-secondary w-full" id="posCreate">Crear pedido</button>
-            ${ctx.can('owner', 'admin', 'cashier') ? '<button class="btn btn-success w-full" id="posCreatePay">Crear y cobrar</button>' : ''}
           </div>
         </aside>
       </div>
