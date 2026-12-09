@@ -89,7 +89,7 @@ export default {
               <input class="form-input plain" id="posNotes" placeholder="Nota para cocina" style="padding:9px 11px;font-size:.8rem">
             </div>
             <button class="btn btn-secondary w-full" id="posCreate">Crear pedido</button>
-            <button class="btn btn-success w-full" id="posCreatePay">Crear y cobrar</button>
+            ${ctx.can('owner', 'admin', 'cashier') ? '<button class="btn btn-success w-full" id="posCreatePay">Crear y cobrar</button>' : ''}
           </div>
         </aside>
       </div>
@@ -234,7 +234,7 @@ export default {
     $('#posTipRate').addEventListener('change', (e) => { tipRate = Number(e.target.value); renderCart(); });
     $('#posDiscountInput').addEventListener('input', (e) => { discount = Number(e.target.value || 0); renderCart(); });
     $('#posCreate').addEventListener('click', () => createOrder(false));
-    $('#posCreatePay').addEventListener('click', () => createOrder(true));
+    $('#posCreatePay')?.addEventListener('click', () => createOrder(true));
     $('#posClear').addEventListener('click', async () => {
       if (!cart.length) return;
       const ok = await confirmDialog('Vaciar carrito', '¿Quitar todos los productos del pedido?', 'Vaciar', true);

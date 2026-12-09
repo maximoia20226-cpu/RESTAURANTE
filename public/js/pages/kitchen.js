@@ -41,8 +41,9 @@ export default {
       { key: 'pending', title: 'Pendientes', hint: 'Nuevos', icon: '🕐' },
       { key: 'preparing', title: 'En preparación', hint: 'En cocina', icon: '🔥' },
       { key: 'ready', title: 'Listos', hint: 'Para entregar', icon: '✅' },
-      { key: 'served', title: 'Servidos', hint: 'Esperando pago', icon: '🍽️' },
+      { key: 'served', title: 'Servidos', hint: 'Entregados', icon: '🍽️' },
     ];
+    const canCollect = ctx.can('owner', 'admin', 'cashier');
 
     const byStatus = (status) => active.filter((o) => (o.kitchenStatus || o.status) === status);
 
@@ -74,8 +75,8 @@ export default {
                     ${col.key === 'pending' ? `<button class="btn btn-primary btn-sm" data-action="preparing" data-id="${o.id}">Empezar</button>` : ''}
                     ${col.key === 'preparing' ? `<button class="btn btn-success btn-sm" data-action="ready" data-id="${o.id}">Marcar listo</button>` : ''}
                     ${col.key === 'ready' ? `<button class="btn btn-primary btn-sm" data-action="served" data-id="${o.id}">Entregar</button>` : ''}
-                    ${col.key === 'served' && o.paymentStatus !== 'paid' ? `<button class="btn btn-success btn-sm" data-pay="${o.id}">Cobrar ${money(o.total, currency)}</button>` : ''}
-                    ${col.key === 'served' && o.paymentStatus === 'paid' ? `<span class="badge badge-green">Pagado</span>` : ''}
+                    ${col.key === 'served' && canCollect && o.paymentStatus !== 'paid' ? `<button class="btn btn-success btn-sm" data-pay="${o.id}">Cobrar ${money(o.total, currency)}</button>` : ''}
+                    ${col.key === 'served' && canCollect && o.paymentStatus === 'paid' ? `<span class="badge badge-green">Pagado</span>` : ''}
                   </div>
                 </div>`).join('') : `<div class="empty-state" style="padding:30px 12px"><div class="empty-icon">${col.icon}</div><p>Sin comandas</p></div>`}
             </div>
@@ -98,6 +99,7 @@ export default {
         return;
       }
       if (pay) {
+        if (!canCollect) return;
         try {
           loading(true);
           const order = await store.getOrder(pay.dataset.pay);

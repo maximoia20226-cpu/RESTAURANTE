@@ -18,16 +18,16 @@ import reportsPage from './pages/reports.js';
 import usersPage from './pages/users.js';
 
 const routes = {
-  dashboard: { page: dashboardPage, title: 'Dashboard', roles: ['owner', 'admin', 'waiter', 'cashier', 'kitchen'], live: true },
+  dashboard: { page: dashboardPage, title: 'Dashboard', roles: ['owner', 'admin'], live: true },
   pos: { page: posPage, title: 'Punto de venta', roles: ['owner', 'admin', 'waiter', 'cashier'], live: false },
   tables: { page: tablesPage, title: 'Mesas', roles: ['owner', 'admin', 'waiter', 'cashier'], live: true },
-  kitchen: { page: kitchenPage, title: 'Cocina', roles: ['owner', 'admin', 'waiter', 'cashier', 'kitchen'], live: true },
-  calls: { page: callsPage, title: 'Llamados', roles: ['owner', 'admin', 'waiter', 'cashier'], live: true },
+  kitchen: { page: kitchenPage, title: 'Cocina', roles: ['owner', 'admin', 'kitchen'], live: true },
+  calls: { page: callsPage, title: 'Llamados', roles: ['owner', 'admin', 'waiter'], live: true },
   menu: { page: menuPage, title: 'Carta / Menú', roles: ['owner', 'admin'], live: false },
-  reviews: { page: reviewsPage, title: 'Reseñas', roles: ['owner', 'admin', 'waiter'], live: true },
-  inventory: { page: inventoryPage, title: 'Inventario', roles: ['owner', 'admin', 'cashier', 'kitchen'], live: false },
-  purchases: { page: purchasesPage, title: 'Compras', roles: ['owner', 'admin', 'cashier'], live: false },
-  reports: { page: reportsPage, title: 'Reportes', roles: ['owner', 'admin', 'cashier'], live: false },
+  reviews: { page: reviewsPage, title: 'Reseñas', roles: ['owner', 'admin'], live: true },
+  inventory: { page: inventoryPage, title: 'Inventario', roles: ['owner', 'admin'], live: false },
+  purchases: { page: purchasesPage, title: 'Compras', roles: ['owner', 'admin'], live: false },
+  reports: { page: reportsPage, title: 'Reportes', roles: ['owner', 'admin'], live: false },
   users: { page: usersPage, title: 'Usuarios y ajustes', roles: ['owner', 'admin'], live: false },
 };
 
@@ -71,6 +71,7 @@ function showApp() {
   $('#appShell').hidden = false;
   renderUser();
   renderRestaurantSwitcher();
+  renderRoleNavigation();
   const hashPage = (location.hash || '').replace('#', '') || defaultPage();
   navigate(hashPage);
   updateBadges();
@@ -79,8 +80,7 @@ function showApp() {
 function defaultPage() {
   const role = store.getRole();
   if (role === 'kitchen') return 'kitchen';
-  if (role === 'waiter') return 'tables';
-  if (role === 'cashier') return 'pos';
+  if (role === 'waiter' || role === 'cashier') return 'pos';
   return 'dashboard';
 }
 
@@ -109,6 +109,7 @@ function renderRestaurantSwitcher() {
       toast('Local cambiado', 'success');
       renderRestaurantSwitcher();
       renderUser();
+      renderRoleNavigation();
       navigate(defaultPage());
       updateBadges();
     } catch (err) {
@@ -129,6 +130,25 @@ function canAccess(page) {
   if (!route) return false;
   const role = store.getRole();
   return route.roles.includes(role) || role === 'owner';
+}
+
+function renderRoleNavigation() {
+  $$('.nav-item[data-page]').forEach((el) => {
+    el.hidden = !canAccess(el.dataset.page);
+  });
+  $$('.nav-item[data-roles]:not([data-page])').forEach((el) => {
+    const roles = el.dataset.roles.split(',');
+    el.hidden = !roles.includes(store.getRole()) && store.getRole() !== 'owner';
+  });
+  $$('.nav-section-label').forEach((label) => {
+    let item = label.nextElementSibling;
+    let hasVisibleLink = false;
+    while (item && !item.classList.contains('nav-section-label')) {
+      if (item.matches('.nav-item') && !item.hidden) hasVisibleLink = true;
+      item = item.nextElementSibling;
+    }
+    label.hidden = !hasVisibleLink;
+  });
 }
 
 async function navigate(page, { replaceHash = false } = {}) {

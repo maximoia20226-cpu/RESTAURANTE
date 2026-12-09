@@ -74,7 +74,7 @@ export default {
             ${last ? `<div class="table-qr-hint">${escapeHtml(last.customerName || 'Cliente')} · ${timeAgo(last.createdAt)}</div>` : ''}
             <div class="table-card-actions">
               <button class="btn btn-secondary btn-sm" data-qr="${t.id}">QR</button>
-              <button class="btn btn-primary btn-sm" data-order="${t.id}">${last ? 'Ver / cobrar' : 'Nueva comanda'}</button>
+              <button class="btn btn-primary btn-sm" data-order="${t.id}">${last ? (ctx.can('owner', 'admin', 'cashier') ? 'Ver / cobrar' : 'Ver pedido') : 'Nueva comanda'}</button>
             </div>
           </div>`;
         }).join('')}
@@ -101,7 +101,7 @@ export default {
       const footer = `
         <button class="btn btn-secondary" data-modal-close>Cerrar</button>
         ${latest ? `<button class="btn btn-secondary" id="tableQrBtn">Ver QR</button>
-                    <button class="btn btn-success" id="tableCheckout">Cobrar ${money(latest.total, currency)}</button>` : ''}
+                    ${ctx.can('owner', 'admin', 'cashier') ? `<button class="btn btn-success" id="tableCheckout">Cobrar ${money(latest.total, currency)}</button>` : ''}` : ''}
         <button class="btn btn-primary" id="tableNewOrder">${latest ? 'Nueva comanda' : 'Abrir comanda'}</button>
       `;
       const overlay = modal.open({ title: table.name, body, footer, size: 'md' });

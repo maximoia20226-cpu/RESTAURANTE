@@ -562,7 +562,7 @@ declare
 begin
   select * into v_order from public.orders where id = p_order_id;
   if not found then raise exception 'Pedido no encontrado'; end if;
-  if not public.is_member(v_order.restaurant_id) then raise exception 'No autorizado'; end if;
+  if not public.has_role(v_order.restaurant_id, array['owner','admin','cashier']) then raise exception 'No autorizado'; end if;
   if p_amount is null or p_amount <= 0 then raise exception 'Monto inválido'; end if;
   if v_order.payment_status = 'paid' then raise exception 'El pedido ya está pagado'; end if;
   if v_order.status = 'cancelled' then raise exception 'El pedido está cancelado'; end if;
@@ -1478,7 +1478,7 @@ begin
 end;
 $$;
 
--- Pagos: cashier/owner/admin/waiter; no kitchen; no pagar de más; método allowlist; no total negativo; rate limit.
+-- Pagos: solo cashier/owner/admin; no pagar de más; método allowlist; rate limit.
 create or replace function public.add_payment(
   p_order_id uuid,
   p_amount numeric,
@@ -1497,7 +1497,7 @@ begin
 
   select * into v_order from public.orders where id = p_order_id;
   if not found then raise exception 'Pedido no encontrado'; end if;
-  if not public.has_role(v_order.restaurant_id, array['owner','admin','cashier','waiter']) then raise exception 'No autorizado'; end if;
+  if not public.has_role(v_order.restaurant_id, array['owner','admin','cashier']) then raise exception 'No autorizado'; end if;
   if p_amount is null or p_amount <= 0 or p_amount <> p_amount then raise exception 'Monto inválido'; end if;
   if p_method is null or p_method not in ('cash','card','transfer','qr','online') then raise exception 'Método de pago inválido'; end if;
   if v_order.payment_status = 'paid' then raise exception 'El pedido ya está pagado'; end if;
