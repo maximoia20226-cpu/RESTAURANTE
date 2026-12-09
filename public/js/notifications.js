@@ -129,33 +129,33 @@ export function playNotificationSound() {
   const play = () => {
     if (!soundEnabled) return;
     try {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      const start = context.currentTime;
-      oscillator.type = 'square';
-      oscillator.frequency.setValueAtTime(740, start);
-      oscillator.frequency.setValueAtTime(988, start + 0.18);
-      oscillator.frequency.setValueAtTime(740, start + 0.36);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(1, start + 0.015);
-      gain.gain.setValueAtTime(1, start + 0.09);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
-      gain.gain.setValueAtTime(0.0001, start + 0.18);
-      gain.gain.exponentialRampToValueAtTime(1, start + 0.195);
-      gain.gain.setValueAtTime(1, start + 0.27);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
-      gain.gain.setValueAtTime(0.0001, start + 0.36);
-      gain.gain.exponentialRampToValueAtTime(1, start + 0.375);
-      gain.gain.setValueAtTime(1, start + 0.44);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.47);
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start();
-      oscillator.stop(start + 0.49);
-      oscillator.onended = () => {
-        oscillator.disconnect();
-        gain.disconnect();
-      };
+      const duration = 0.24;
+      const pulses = [
+        { delay: 0, from: 660, to: 1180 },
+        { delay: 0.32, from: 1180, to: 660 },
+        { delay: 0.64, from: 660, to: 1180 },
+      ];
+
+      pulses.forEach(({ delay, from, to }) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        const start = context.currentTime + delay;
+        oscillator.type = 'sawtooth';
+        oscillator.frequency.setValueAtTime(from, start);
+        oscillator.frequency.exponentialRampToValueAtTime(to, start + duration);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(1, start + 0.015);
+        gain.gain.setValueAtTime(1, start + duration - 0.045);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(start);
+        oscillator.stop(start + duration);
+        oscillator.onended = () => {
+          oscillator.disconnect();
+          gain.disconnect();
+        };
+      });
     } catch (error) {
       console.warn('No se pudo reproducir el sonido de notificación', error);
     }
