@@ -1,5 +1,5 @@
 import { store } from '../store.js';
-import { isNotificationSoundEnabled, toggleNotificationSound } from '../notifications.js?v=1';
+import { isNotificationSoundEnabled, toggleNotificationSound } from '../notifications.js?v=2';
 import {
   $, $$, escapeHtml, pageHeader, toast, loading, timeAgo, statusLabel,
   statusClass, emptyState,

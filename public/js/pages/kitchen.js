@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { openCheckout } from '../checkout.js';
-import { isNotificationSoundEnabled, toggleNotificationSound } from '../notifications.js?v=1';
+import { isNotificationSoundEnabled, toggleNotificationSound } from '../notifications.js?v=2';
 import {
   $, $$, escapeHtml, money, pageHeader, toast, loading, elapsed, emptyState,
   statusLabel, statusClass, timeAgo,

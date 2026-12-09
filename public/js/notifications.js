@@ -78,14 +78,14 @@ export function playNotificationSound() {
       const gain = context.createGain();
       oscillator.type = 'sine';
       oscillator.frequency.setValueAtTime(880, context.currentTime);
-      oscillator.frequency.setValueAtTime(1180, context.currentTime + 0.12);
+      oscillator.frequency.setValueAtTime(1180, context.currentTime + 0.15);
       gain.gain.setValueAtTime(0.001, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.18, context.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.4);
+      gain.gain.exponentialRampToValueAtTime(0.62, context.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.52);
       oscillator.connect(gain);
       gain.connect(context.destination);
       oscillator.start();
-      oscillator.stop(context.currentTime + 0.42);
+      oscillator.stop(context.currentTime + 0.56);
       oscillator.onended = () => {
         oscillator.disconnect();
         gain.disconnect();
