@@ -19,7 +19,7 @@ import usersPage from './pages/users.js';
 
 const routes = {
   dashboard: { page: dashboardPage, title: 'Dashboard', roles: ['owner', 'admin'], live: true },
-  pos: { page: posPage, title: 'Punto de venta', roles: ['owner', 'admin', 'waiter', 'cashier'], live: false },
+  pos: { page: posPage, title: 'Punto de venta', roles: ['owner', 'admin', 'cashier'], live: false },
   tables: { page: tablesPage, title: 'Mesas', roles: ['owner', 'admin', 'waiter', 'cashier'], live: true },
   kitchen: { page: kitchenPage, title: 'Cocina', roles: ['owner', 'admin', 'kitchen'], live: true },
   calls: { page: callsPage, title: 'Llamados', roles: ['owner', 'admin', 'waiter'], live: true },
@@ -80,7 +80,8 @@ function showApp() {
 function defaultPage() {
   const role = store.getRole();
   if (role === 'kitchen') return 'kitchen';
-  if (role === 'waiter' || role === 'cashier') return 'pos';
+  if (role === 'waiter') return 'tables';
+  if (role === 'cashier') return 'pos';
   return 'dashboard';
 }
 
