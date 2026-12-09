@@ -1,4 +1,5 @@
 import { store } from '../store.js';
+import { isNotificationSoundEnabled, toggleNotificationSound } from '../notifications.js?v=1';
 import {
   $, $$, escapeHtml, pageHeader, toast, loading, timeAgo, statusLabel,
   statusClass, emptyState,
@@ -17,6 +18,7 @@ export default {
 
       container.innerHTML = `
         ${pageHeader('Llamados del salón', 'Clientes que necesitan asistencia', `
+          <button class="btn btn-secondary" id="callsSound">${isNotificationSoundEnabled() ? '🔔 Sonido activo' : '🔕 Sonido apagado'}</button>
           <button class="btn btn-secondary" id="callsRefresh">↻ Actualizar</button>
         `)}
         <div class="tables-summary">
@@ -48,6 +50,10 @@ export default {
       `;
 
       $$('[data-filter]').forEach((btn) => btn.addEventListener('click', () => { filter = btn.dataset.filter; render(); }));
+      $('#callsSound').addEventListener('click', () => {
+        const enabled = toggleNotificationSound();
+        $('#callsSound').textContent = enabled ? '🔔 Sonido activo' : '🔕 Sonido apagado';
+      });
       $('#callsRefresh').addEventListener('click', () => ctx.refresh());
     };
 

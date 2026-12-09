@@ -1,5 +1,6 @@
 import { CONFIG, useDemoMode, setDemoMode } from './config.js';
 import { store } from './store.js';
+import { playNotificationSound, shouldPlayStaffNotification } from './notifications.js?v=1';
 import {
   $, $$, escapeHtml, money, formatDate, timeAgo, initials, roleLabel,
   toast, modal, confirmDialog, loading, debounce, statusLabel, statusClass,
@@ -8,8 +9,8 @@ import {
 import dashboardPage from './pages/dashboard.js';
 import posPage from './pages/pos.js';
 import tablesPage from './pages/tables.js';
-import kitchenPage from './pages/kitchen.js';
-import callsPage from './pages/calls.js';
+import kitchenPage from './pages/kitchen.js?v=11';
+import callsPage from './pages/calls.js?v=11';
 import menuPage from './pages/menu.js';
 import reviewsPage from './pages/reviews.js';
 import inventoryPage from './pages/inventory.js';
@@ -373,10 +374,11 @@ function bindShellEvents() {
     if (page && page !== currentPage) navigate(page, { replaceHash: true });
   });
 
-  store.onChange(({ event }) => {
+  store.onChange(({ event, detail }) => {
     if (event === 'login') { if (!booted) { booted = true; } showApp(); }
     if (event === 'logout') showLogin();
     if (event === 'restaurant') renderRestaurantSwitcher();
+    if (shouldPlayStaffNotification(event, detail, store.getRole())) playNotificationSound();
     if (['order', 'payment', 'call', 'realtime', 'review', 'restaurant'].includes(event)) {
       updateBadges();
       if (routes[currentPage]?.live) renderRoute(currentPage);

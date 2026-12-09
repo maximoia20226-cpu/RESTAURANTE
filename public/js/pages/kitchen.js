@@ -1,31 +1,10 @@
 import { store } from '../store.js';
 import { openCheckout } from '../checkout.js';
+import { isNotificationSoundEnabled, toggleNotificationSound } from '../notifications.js?v=1';
 import {
   $, $$, escapeHtml, money, pageHeader, toast, loading, elapsed, emptyState,
   statusLabel, statusClass, timeAgo,
 } from '../ui.js';
-
-let lastTicketCount = null;
-let soundEnabled = localStorage.getItem('rp_kitchen_sound') !== '0';
-
-function beep() {
-  if (!soundEnabled) return;
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.setValueAtTime(1180, ctx.currentTime + 0.12);
-    gain.gain.setValueAtTime(0.001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(); osc.stop(ctx.currentTime + 0.42);
-    setTimeout(() => ctx.close(), 600);
-  } catch { /* audio no disponible */ }
-}
 
 export default {
   async render(container, ctx) {
@@ -33,9 +12,6 @@ export default {
     const currency = restaurant?.currency || 'USD';
     const orders = await store.getOrders({ limit: 300 });
     const active = orders.filter((o) => !['completed', 'cancelled'].includes(o.status));
-
-    if (lastTicketCount !== null && active.length > lastTicketCount) beep();
-    lastTicketCount = active.length;
 
     const columns = [
       { key: 'pending', title: 'Pendientes', hint: 'Nuevos', icon: '🕐' },
@@ -49,7 +25,7 @@ export default {
 
     container.innerHTML = `
       ${pageHeader('Cocina en vivo', 'Las comandas se actualizan automáticamente', `
-        <button class="btn btn-secondary" id="kitchenSound">${soundEnabled ? '🔔 Sonido activo' : '🔕 Sonido apagado'}</button>
+        <button class="btn btn-secondary" id="kitchenSound">${isNotificationSoundEnabled() ? '🔔 Sonido activo' : '🔕 Sonido apagado'}</button>
         <button class="btn btn-secondary" id="kitchenRefresh">↻ Actualizar</button>
       `)}
       <div class="tables-summary">
@@ -110,10 +86,8 @@ export default {
     };
 
     $('#kitchenSound').addEventListener('click', () => {
-      soundEnabled = !soundEnabled;
-      localStorage.setItem('rp_kitchen_sound', soundEnabled ? '1' : '0');
-      $('#kitchenSound').textContent = soundEnabled ? '🔔 Sonido activo' : '🔕 Sonido apagado';
-      if (soundEnabled) beep();
+      const enabled = toggleNotificationSound();
+      $('#kitchenSound').textContent = enabled ? '🔔 Sonido activo' : '🔕 Sonido apagado';
     });
     $('#kitchenRefresh').addEventListener('click', () => ctx.refresh());
 
