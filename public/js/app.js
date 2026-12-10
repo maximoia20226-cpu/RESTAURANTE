@@ -16,7 +16,7 @@ import reviewsPage from './pages/reviews.js';
 import inventoryPage from './pages/inventory.js';
 import purchasesPage from './pages/purchases.js';
 import reportsPage from './pages/reports.js';
-import usersPage from './pages/users.js';
+import usersPage from './pages/users.js?v=12';
 import paymentsPage from './pages/payments.js?v=1';
 
 const routes = {
@@ -46,6 +46,7 @@ const ctx = {
   consumePushTarget,
   refresh: () => renderRoute(currentPage, true),
   can: (...roles) => roles.includes(store.getRole()) || store.getRole() === 'owner',
+  isPlatformAdmin: () => store.isPlatformAdmin(),
   isDemo: () => store.isDemo(),
   refreshBadges: updateBadges,
 };
@@ -102,10 +103,17 @@ function renderUser() {
 function renderRestaurantSwitcher() {
   const el = $('#restaurantSwitcher');
   const restaurants = store.getRestaurants();
-  if (!restaurants.length) { el.innerHTML = ''; return; }
   const current = store.getRestaurant();
+  if (!current) { el.innerHTML = ''; return; }
+
+  if (!store.isPlatformAdmin()) {
+    el.innerHTML = `<div class="restaurant-current" title="${escapeHtml(current.name)}">${escapeHtml(current.name)}${store.isDemo() ? ' · demo' : ''}</div>`;
+    return;
+  }
+
+  const list = restaurants.length ? restaurants : [current];
   el.innerHTML = `<select id="restaurantSelect" aria-label="Seleccionar local">
-    ${restaurants.map((r) => `<option value="${escapeHtml(r.id)}" ${r.id === current?.id ? 'selected' : ''}>${escapeHtml(r.name)}${store.isDemo() ? ' · demo' : ''}</option>`).join('')}
+    ${list.map((r) => `<option value="${escapeHtml(r.id)}" ${r.id === current?.id ? 'selected' : ''}>${escapeHtml(r.name)}${store.isDemo() ? ' · demo' : ''}</option>`).join('')}
   </select>`;
   $('#restaurantSelect').addEventListener('change', async (e) => {
     try {
@@ -374,8 +382,10 @@ function bindShellEvents() {
           <span class="badge badge-blue" style="margin-top:8px">${roleLabel(store.getRole())}</span>
         </div>
         <div class="settings-row"><span class="label">Local</span><span class="value">${escapeHtml(restaurant.name || '—')}</span></div>
-        <div class="settings-row"><span class="label">Plan</span><span class="value">${escapeHtml((store.getSubscription()?.planId || restaurant.plan || 'pro').toUpperCase())}</span></div>
-        <div class="settings-row"><span class="label">Modo</span><span class="value">${store.isDemo() ? 'Demostración' : 'Supabase'}</span></div>
+        ${store.isPlatformAdmin() ? `
+          <div class="settings-row"><span class="label">Plan</span><span class="value">${escapeHtml((store.getSubscription()?.planId || restaurant.plan || 'pro').toUpperCase())}</span></div>
+          <div class="settings-row"><span class="label">Modo</span><span class="value">${store.isDemo() ? 'Demostración' : 'Supabase'}</span></div>
+        ` : ''}
       `,
       footer: `<button class="btn btn-secondary" data-modal-close>Volver</button>
                ${['owner','admin'].includes(store.getRole()) ? '<button class="btn btn-primary" id="goSettings">Ajustes</button>' : ''}`,

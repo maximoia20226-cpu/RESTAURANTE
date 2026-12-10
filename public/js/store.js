@@ -275,6 +275,7 @@ class StoreService {
       ready: false,
       user: null,
       profile: null,
+      isPlatformAdmin: false,
       restaurants: [],
       restaurant: null,
       membership: null,
@@ -317,6 +318,7 @@ class StoreService {
   }
 
   isDemo() { return this.demo; }
+  isPlatformAdmin() { return Boolean(this.state.isPlatformAdmin); }
   getUser() { return this.state.user; }
   getProfile() { return this.state.profile; }
   getRestaurant() { return this.state.restaurant; }
@@ -356,6 +358,7 @@ class StoreService {
       localStorage.removeItem(SESSION_KEY);
       this.state.user = null;
       this.state.profile = null;
+      this.state.isPlatformAdmin = false;
       this.state.membership = null;
       this.state.restaurant = null;
       this.state.restaurants = [];
@@ -366,6 +369,7 @@ class StoreService {
     if (this.sb) await this.sb.auth.signOut();
     this.state.user = null;
     this.state.profile = null;
+    this.state.isPlatformAdmin = false;
     this.state.membership = null;
     this.state.restaurant = null;
     this.state.restaurants = [];
@@ -446,19 +450,25 @@ class StoreService {
     if (!Array.isArray(this.db.restaurants) || !this.db.restaurants.length) {
       this.db.restaurants = [this.db.restaurant];
     }
-    const restaurant = this.db.restaurants.find((r) => r.id === restaurantId)
+    const isPlatformAdmin = user.id === 'user-admin' || Boolean(user.isPlatformAdmin);
+    const mine = this.db.memberships.filter((m) => m.userId === user.id && m.active);
+    const allowedIds = isPlatformAdmin
+      ? this.db.restaurants.map((r) => r.id)
+      : mine.map((m) => m.restaurantId);
+    const restaurant = this.db.restaurants.find((r) => r.id === restaurantId && allowedIds.includes(r.id))
+      || this.db.restaurants.find((r) => allowedIds.includes(r.id))
       || this.db.restaurant
       || this.db.restaurants[0];
     this.db.restaurant = restaurant;
 
-    const mine = this.db.memberships.filter((m) => m.userId === user.id && m.active);
-    const membership = mine.find((m) => m.restaurantId === restaurant.id) || mine[0] || null;
-    const restaurants = this.db.restaurants
-      .filter((r) => mine.some((m) => m.restaurantId === r.id))
-      .map((r) => ({ ...r, role: mine.find((m) => m.restaurantId === r.id)?.role || 'waiter' }));
+    const membership = mine.find((m) => m.restaurantId === restaurant.id)
+      || (isPlatformAdmin ? { id: null, restaurantId: restaurant.id, userId: user.id, role: 'owner', active: true } : mine[0] || null);
+    const restaurants = (isPlatformAdmin ? this.db.restaurants : this.db.restaurants.filter((r) => mine.some((m) => m.restaurantId === r.id)))
+      .map((r) => ({ ...r, role: mine.find((m) => m.restaurantId === r.id)?.role || (isPlatformAdmin ? 'owner' : 'waiter') }));
 
     this.state.user = { id: user.id, email: user.email };
     this.state.profile = this.db.profiles.find((p) => p.id === user.id) || { id: user.id, fullName: user.fullName, email: user.email };
+    this.state.isPlatformAdmin = isPlatformAdmin;
     this.state.restaurant = restaurant;
     this.state.restaurants = restaurants.length ? restaurants : [{ ...restaurant, role: membership?.role || 'waiter' }];
     this.state.membership = membership;
@@ -473,26 +483,49 @@ class StoreService {
   }
 
   async loadSupabaseContext(user) {
-    const [{ data: profile }, { data: memberships }] = await Promise.all([
+    const [{ data: profile }, { data: memberships }, platformAdminResult] = await Promise.all([
       this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle(),
       this.sb.from('memberships').select('*, restaurants(*)').eq('user_id', user.id).eq('active', true),
+      this.sb.rpc('is_platform_admin').then((r) => r, () => ({ data: false, error: null })),
     ]);
 
-    const restaurants = (memberships || []).filter((m) => m.restaurants).map((m) => ({
+    const isPlatformAdmin = Boolean(platformAdminResult?.data === true);
+    let restaurants = (memberships || []).filter((m) => m.restaurants).map((m) => ({
       ...toCamel(m.restaurants),
       role: m.role,
       membershipId: m.id,
     }));
 
+    if (isPlatformAdmin) {
+      const { data: allRestaurants } = await this.sb.from('restaurants').select('*').eq('active', true).order('created_at');
+      if (Array.isArray(allRestaurants) && allRestaurants.length) {
+        const memByRest = new Map((memberships || []).map((m) => [m.restaurant_id, m]));
+        restaurants = allRestaurants.map((r) => {
+          const m = memByRest.get(r.id);
+          return {
+            ...toCamel(r),
+            role: m?.role || 'owner',
+            membershipId: m?.id || null,
+          };
+        });
+      }
+    }
+
     const savedId = localStorage.getItem(RESTAURANT_KEY);
-    const chosen = restaurants.find((r) => r.id === savedId) || restaurants[0] || null;
+    const chosen = isPlatformAdmin
+      ? (restaurants.find((r) => r.id === savedId) || restaurants[0] || null)
+      : (restaurants[0] || null);
+    if (chosen && !isPlatformAdmin) localStorage.setItem(RESTAURANT_KEY, chosen.id);
     const membership = (memberships || []).find((m) => m.restaurant_id === chosen?.id);
 
     this.state.user = { id: user.id, email: user.email };
     this.state.profile = profile ? toCamel(profile) : { id: user.id, fullName: user.email?.split('@')[0], email: user.email };
+    this.state.isPlatformAdmin = isPlatformAdmin;
     this.state.restaurants = restaurants;
     this.state.restaurant = chosen;
-    this.state.membership = membership ? { id: membership.id, role: membership.role, active: membership.active } : null;
+    this.state.membership = membership
+      ? { id: membership.id, role: membership.role, active: membership.active }
+      : (isPlatformAdmin && chosen ? { id: null, role: 'owner', active: true } : null);
 
     if (chosen) {
       const { data: sub } = await this.sb.from('subscriptions').select('*').eq('restaurant_id', chosen.id).maybeSingle();
@@ -502,9 +535,10 @@ class StoreService {
   }
 
   async switchRestaurant(id) {
+    if (!this.state.isPlatformAdmin) throw new Error('Solo el superadministrador puede cambiar de local');
     if (this.demo) {
-      const membership = this.db.memberships.find((m) => m.restaurantId === id && m.userId === this.state.user?.id && m.active);
-      if (!membership) throw new Error('Sin acceso a ese local');
+      const target = this.db.restaurants.find((r) => r.id === id);
+      if (!target) throw new Error('Local no encontrado');
       localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: this.state.user.id, restaurantId: id }));
       this.applyDemoSession(this.db.users.find((u) => u.id === this.state.user.id), id);
       emit('restaurant', { id });
@@ -513,12 +547,11 @@ class StoreService {
 
     const restaurant = this.state.restaurants.find((r) => r.id === id);
     if (!restaurant) return;
-    const membership = this.state.membership;
     localStorage.setItem(RESTAURANT_KEY, id);
     this.state.restaurant = restaurant;
     const { data: row } = await this.sb.from('memberships').select('*')
       .eq('restaurant_id', id).eq('user_id', this.state.user.id).eq('active', true).maybeSingle();
-    this.state.membership = row ? { id: row.id, role: row.role, active: row.active } : membership;
+    this.state.membership = row ? { id: row.id, role: row.role, active: row.active } : { id: null, role: 'owner', active: true };
     const { data: sub } = await this.sb.from('subscriptions').select('*').eq('restaurant_id', id).maybeSingle();
     this.state.subscription = sub ? toCamel(sub) : null;
     this.subscribeRealtime();
@@ -1203,10 +1236,17 @@ class StoreService {
     });
   }
 
-  async inviteUser({ email, password, fullName, role }) {
-    const restaurant = this.requireRestaurant();
+  async inviteUser({ email, password, fullName, role, restaurantId = null }) {
+    const restaurant = restaurantId
+      ? (this.state.restaurants.find((r) => r.id === restaurantId) || { id: restaurantId })
+      : this.requireRestaurant();
     if (this.demo) {
-      if (this.db.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) throw new Error('Ese correo ya existe');
+      const existing = this.db.users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+      if (existing) {
+        const hasOther = this.db.memberships.some((m) => m.userId === existing.id && m.active && m.restaurantId !== restaurant.id);
+        if (hasOther) throw new Error('Cada usuario solo puede tener acceso a un local. Usa un correo distinto para cada restaurante.');
+        throw new Error('Ese correo ya existe');
+      }
       const id = uid();
       const user = { id, email, password, fullName, role };
       this.db.users.push(user);
@@ -1269,6 +1309,7 @@ class StoreService {
   }
 
   async createRestaurant(name, slug) {
+    if (!this.state.isPlatformAdmin) throw new Error('Solo el superadministrador puede crear locales');
     if (this.demo) {
       const id = uid();
       const newRestaurant = {
@@ -1297,7 +1338,7 @@ class StoreService {
     const created = toCamel(data);
     localStorage.setItem(RESTAURANT_KEY, created.id);
     await this.loadSupabaseContext({ id: this.state.user.id, email: this.state.user.email });
-    emit(); return created;
+    emit('restaurant', { id: created.id }); return created;
   }
 
   async getPlans() {
@@ -1308,6 +1349,7 @@ class StoreService {
   }
 
   async updatePlan(planId) {
+    if (!this.state.isPlatformAdmin) throw new Error('Solo el superadministrador puede cambiar el plan');
     const restaurant = this.requireRestaurant();
     if (this.demo) {
       this.db.subscription.planId = planId;

@@ -1,7 +1,20 @@
 import { handleOptions, json } from '../_shared/cors.ts';
 import { env, restGet, restPost } from '../_shared/supabase.ts';
 
-type Membership = { role: string; active: boolean };
+type Membership = { role: string; active: boolean; restaurant_id?: string };
+
+async function isPlatformAdminEmail(email?: string): Promise<boolean> {
+  const normalized = String(email || '').trim().toLowerCase();
+  if (!normalized) return false;
+  try {
+    const rows = await restGet<{ email: string }[]>(
+      `platform_admin_emails?email=eq.${encodeURIComponent(normalized)}&select=email`,
+    );
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
 
 async function getCaller(token: string): Promise<{ id: string; email?: string } | null> {
   const res = await fetch(`${env('SUPABASE_URL')}/auth/v1/user`, {
@@ -75,23 +88,18 @@ Deno.serve(async (req) => {
     if (!['owner', 'admin', 'waiter', 'cashier', 'kitchen'].includes(role)) {
       return json(req, { error: 'Rol inválido' }, 400);
     }
-    if (role === 'owner' || role === 'admin') {
-      // Solo un propietario puede crear otro propietario/admin. Un admin no puede autopromoverse.
-      const callerMembership = await restGet<Membership[]>(
-        `memberships?restaurant_id=eq.${encodeURIComponent(restaurantId)}&user_id=eq.${encodeURIComponent(caller.id)}&active=eq.true&select=role,active`,
-      );
-      if (callerMembership[0]?.role !== 'owner') {
-        return json(req, { error: 'Solo el propietario puede crear administradores/propietarios' }, 403);
-      }
-    }
-
+    const isPlatformAdmin = await isPlatformAdminEmail(caller.email);
     const memberships = await restGet<Membership[]>(
       `memberships?restaurant_id=eq.${encodeURIComponent(restaurantId)}&user_id=eq.${encodeURIComponent(caller.id)}&active=eq.true&select=role,active`,
     );
     const membership = memberships[0];
-    if (!membership || !['owner', 'admin'].includes(membership.role)) {
+    if (!isPlatformAdmin && (!membership || !['owner', 'admin'].includes(membership.role))) {
       await logSecurityEvent('unauthorized_admin_attempt', restaurantId, caller.id, { function: 'admin-create-user' });
       return json(req, { error: 'Solo el propietario o administrador puede crear usuarios' }, 403);
+    }
+    if ((role === 'owner' || role === 'admin') && !isPlatformAdmin && membership?.role !== 'owner') {
+      // Solo un propietario o superadministrador puede crear otro propietario/admin.
+      return json(req, { error: 'Solo el propietario puede crear administradores/propietarios' }, 403);
     }
 
     let user: { id: string } | null = null;
@@ -122,6 +130,16 @@ Deno.serve(async (req) => {
     }
 
     if (!user) return json(req, { error: 'No se pudo obtener el usuario' }, 500);
+
+    const targetIsPlatformAdmin = await isPlatformAdminEmail(email);
+    if (!targetIsPlatformAdmin) {
+      const existingMemberships = await restGet<Membership[]>(
+        `memberships?user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&select=restaurant_id,role,active`,
+      );
+      if (existingMemberships.some((m) => m.restaurant_id && m.restaurant_id !== restaurantId)) {
+        return json(req, { error: 'Cada usuario solo puede tener acceso a un local. Usa un correo distinto para cada restaurante.' }, 400);
+      }
+    }
 
     await restPost('profiles?on_conflict=id', {
       id: user.id,

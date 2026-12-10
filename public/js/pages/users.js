@@ -15,14 +15,16 @@ const ROLES = [
 export default {
   async render(container, ctx) {
     const restaurant = store.getRestaurant();
-    const currency = restaurant?.currency || 'USD';
+    const isSuperAdmin = store.isPlatformAdmin();
     const [members, plans, tables] = await Promise.all([
       store.getMemberships(),
-      store.getPlans(),
+      isSuperAdmin ? store.getPlans() : Promise.resolve([]),
       store.getTables(),
     ]);
-    const subscription = store.getSubscription();
-    const currentPlan = plans.find((p) => p.id === (subscription?.planId || restaurant.plan)) || plans[1] || plans[0];
+    const subscription = isSuperAdmin ? store.getSubscription() : null;
+    const currentPlan = isSuperAdmin
+      ? (plans.find((p) => p.id === (subscription?.planId || restaurant.plan)) || plans[1] || plans[0])
+      : null;
     const me = store.getUser();
     const mobilePayment = restaurant.settings?.mobilePayment || {};
 
@@ -33,10 +35,10 @@ export default {
           <strong>${escapeHtml(m.profile?.fullName || 'Usuario')} ${m.userId === me?.id ? '<span class="mini-tag green">Tú</span>' : ''}</strong>
           <span>${escapeHtml(m.profile?.email || '')}</span>
         </div>
-        <select class="role-select" data-role="${m.id}" ${m.userId === me?.id ? 'disabled' : ''}>
+        <select class="role-select" data-role="${m.id}" ${m.userId === me?.id || (!isSuperAdmin && m.role === 'owner') ? 'disabled' : ''}>
           ${ROLES.map(([v, l]) => `<option value="${v}" ${m.role === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
-        ${m.userId === me?.id ? '' : `<button class="btn btn-danger btn-sm" data-remove-member="${m.id}">×</button>`}
+        ${m.userId === me?.id || (!isSuperAdmin && m.role === 'owner') ? '' : `<button class="btn btn-danger btn-sm" data-remove-member="${m.id}">×</button>`}
       </div>`).join('');
 
     const settingsForm = `
@@ -68,27 +70,7 @@ export default {
         <button class="btn btn-primary mt-2" id="saveSettings" type="button">Guardar ajustes</button>
       </form>`;
 
-    container.innerHTML = `
-      ${pageHeader('Usuarios y ajustes', 'Equipo, configuración del local y plan', `
-        <button class="btn btn-secondary" id="publicMenuBtn">Abrir carta pública</button>
-      `)}
-      <div class="settings-grid">
-        <div>
-          <div class="data-table-card">
-            <div style="padding:18px 20px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between">
-              <div><h3 style="color:#fff;font-size:1.05rem">Equipo del local</h3><p class="text-muted" style="font-size:.76rem">${members.length} ${members.length === 1 ? 'usuario' : 'usuarios'} con acceso</p></div>
-              <button class="btn btn-primary btn-sm" id="inviteBtn">+ Invitar usuario</button>
-            </div>
-            <div style="padding:0 20px">${renderMembers()}</div>
-          </div>
-
-          <div class="settings-card mt-2">
-            <h3>Configuración del restaurante</h3>
-            <p>Estos datos aparecen en la carta QR y en los recibos.</p>
-            ${settingsForm}
-          </div>
-        </div>
-
+    const superAdminColumn = isSuperAdmin ? `
         <div>
           <div class="plan-box">
             <div style="display:flex;justify-content:space-between;align-items:flex-start">
@@ -112,12 +94,34 @@ export default {
             <div class="settings-row"><span class="label">Creado</span><span class="value">${formatDate(restaurant.createdAt)}</span></div>
           </div>
 
-          ${ctx.can('owner') ? `<div class="settings-card mt-2">
+          <div class="settings-card mt-2">
             <h3>Multi-local</h3>
-            <p>Crea otro restaurante y administra ambos desde la misma cuenta.</p>
+            <p>Crea otro restaurante con su propio correo y contraseña para mantener cada local aislado.</p>
             <button class="btn btn-secondary w-full" id="newRestaurantBtn">+ Crear nuevo local</button>
-          </div>` : ''}
+          </div>
+        </div>` : '';
+
+    container.innerHTML = `
+      ${pageHeader('Usuarios y ajustes', isSuperAdmin ? 'Equipo, configuración del local y plan' : 'Equipo y configuración del local', `
+        <button class="btn btn-secondary" id="publicMenuBtn">Abrir carta pública</button>
+      `)}
+      <div class="settings-grid${isSuperAdmin ? '' : ' settings-grid-single'}">
+        <div>
+          <div class="data-table-card">
+            <div style="padding:18px 20px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between">
+              <div><h3 style="color:#fff;font-size:1.05rem">Equipo del local</h3><p class="text-muted" style="font-size:.76rem">${members.length} ${members.length === 1 ? 'usuario' : 'usuarios'} con acceso</p></div>
+              <button class="btn btn-primary btn-sm" id="inviteBtn">+ Invitar usuario</button>
+            </div>
+            <div style="padding:0 20px">${renderMembers()}</div>
+          </div>
+
+          <div class="settings-card mt-2">
+            <h3>Configuración del restaurante</h3>
+            <p>Estos datos aparecen en la carta QR y en los recibos.</p>
+            ${settingsForm}
+          </div>
         </div>
+        ${superAdminColumn}
       </div>
     `;
 
@@ -130,9 +134,15 @@ export default {
     })();
 
     $('#publicMenuBtn').addEventListener('click', () => window.open(publicUrl, '_blank'));
-    $('#copyPublic').addEventListener('click', async () => {
+    $('#copyPublic')?.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(publicUrl); toast('Enlace copiado', 'success'); }
       catch { toast(publicUrl, 'info', 8000); }
+    });
+
+    const inviteRoles = ROLES.filter(([v]) => {
+      if (isSuperAdmin) return true;
+      if (store.getRole() === 'owner') return v !== 'owner';
+      return ['waiter', 'cashier', 'kitchen'].includes(v);
     });
 
     $('#inviteBtn').addEventListener('click', () => {
@@ -141,9 +151,9 @@ export default {
         size: 'sm',
         body: `<form id="inviteForm" class="form-grid">
           <div class="form-group full" style="margin:0"><label class="form-label">Nombre completo</label><input class="form-input plain" name="fullName" required></div>
-          <div class="form-group full" style="margin:0"><label class="form-label">Correo</label><input class="form-input plain" name="email" type="email" required></div>
+          <div class="form-group full" style="margin:0"><label class="form-label">Correo</label><input class="form-input plain" name="email" type="email" required><div class="form-hint">Usa un correo que no pertenezca a otro restaurante.</div></div>
           <div class="form-group full" style="margin:0"><label class="form-label">Contraseña temporal</label><input class="form-input plain" name="password" type="password" minlength="12" maxlength="200" required><div class="form-hint">Mínimo 12 caracteres. El usuario podrá cambiarla después.</div></div>
-          <div class="form-group full" style="margin:0"><label class="form-label">Rol</label><select class="form-select" name="role">${ROLES.filter(([v]) => v !== 'owner').map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+          <div class="form-group full" style="margin:0"><label class="form-label">Rol</label><select class="form-select" name="role">${inviteRoles.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
         </form>`,
         footer: `<button class="btn btn-secondary" data-modal-close>Cancelar</button><button class="btn btn-primary" id="saveInvite">Crear usuario</button>`,
       });
@@ -208,7 +218,7 @@ export default {
       finally { loading(false); }
     });
 
-    $('#planSelect').addEventListener('change', async (e) => {
+    $('#planSelect')?.addEventListener('change', async (e) => {
       try {
         loading(true);
         await store.updatePlan(e.target.value);
@@ -223,22 +233,63 @@ export default {
         title: 'Crear nuevo local',
         size: 'sm',
         body: `<form id="newRestaurantForm" class="form-grid">
-          <div class="form-group full" style="margin:0"><label class="form-label">Nombre</label><input class="form-input plain" name="name" required placeholder="Restaurante Centro"></div>
+          <div class="form-group full" style="margin:0"><label class="form-label">Nombre del local</label><input class="form-input plain" name="name" required placeholder="Restaurante Centro"></div>
           <div class="form-group full" style="margin:0"><label class="form-label">Slug</label><input class="form-input plain" name="slug" placeholder="restaurante-centro"><div class="form-hint">Se usa en la URL de la carta QR.</div></div>
+          <div class="form-group full" style="margin:4px 0 0;padding:12px;border:1px solid var(--border-subtle);border-radius:10px">
+            <label class="checkbox-line" style="margin-bottom:6px">
+              <input type="checkbox" name="assignOwner" id="assignOwnerToggle" checked>
+              <span>Asignar correo y contraseña propios al propietario</span>
+            </label>
+            <div class="form-hint" style="margin:0 0 10px">Cada persona que administre otro restaurante debe entrar con su propio correo para no ver otros locales.</div>
+            <div id="ownerFieldsWrap" class="form-grid" style="gap:10px">
+              <div class="form-group full" style="margin:0"><label class="form-label">Nombre del propietario</label><input class="form-input plain" name="ownerName" required placeholder="María Pérez"></div>
+              <div class="form-group full" style="margin:0"><label class="form-label">Correo del propietario</label><input class="form-input plain" name="ownerEmail" type="email" required placeholder="dueno@otrorestaurante.com"></div>
+              <div class="form-group full" style="margin:0"><label class="form-label">Contraseña temporal</label><input class="form-input plain" name="ownerPassword" type="password" minlength="12" maxlength="200" required><div class="form-hint">Mínimo 12 caracteres.</div></div>
+            </div>
+          </div>
         </form>`,
         footer: `<button class="btn btn-secondary" data-modal-close>Cancelar</button><button class="btn btn-primary" id="saveRestaurant">Crear local</button>`,
       });
+      const toggle = $('#assignOwnerToggle');
+      const ownerWrap = $('#ownerFieldsWrap');
+      const syncOwnerFields = () => {
+        const enabled = Boolean(toggle?.checked);
+        if (ownerWrap) ownerWrap.hidden = !enabled;
+        ownerWrap?.querySelectorAll('input').forEach((input) => { input.required = enabled; });
+      };
+      toggle?.addEventListener('change', syncOwnerFields);
+      syncOwnerFields();
+
       $('#saveRestaurant').addEventListener('click', async () => {
         const form = $('#newRestaurantForm');
         if (!form.reportValidity()) return;
         const data = Object.fromEntries(new FormData(form).entries());
+        const assignOwner = Boolean(form.elements.assignOwner?.checked);
+        let created = null;
         try {
           loading(true);
-          await store.createRestaurant(data.name, data.slug);
-          modal.close(); toast('Local creado', 'success');
-          ctx.navigate('dashboard');
-        } catch (err) { toast(err.message, 'error'); }
-        finally { loading(false); }
+          created = await store.createRestaurant(data.name, data.slug);
+          if (assignOwner) {
+            await store.inviteUser({
+              email: data.ownerEmail.trim(),
+              password: data.ownerPassword,
+              fullName: data.ownerName.trim(),
+              role: 'owner',
+              restaurantId: created.id,
+            });
+          }
+          modal.close();
+          toast(assignOwner ? 'Local y propietario creados' : 'Local creado', 'success');
+          ctx.navigate('users');
+        } catch (err) {
+          if (created) {
+            modal.close();
+            toast(`Local "${created.name}" creado, pero falló el propietario: ${err.message}`, 'error', 7000);
+            ctx.navigate('users');
+          } else {
+            toast(err.message, 'error');
+          }
+        } finally { loading(false); }
       });
     });
 

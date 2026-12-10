@@ -77,7 +77,8 @@ body { overflow-x: hidden; }
   background: var(--color-red);
   box-shadow: 0 0 0 2px var(--bg-surface);
 }
-.restaurant-switcher select {
+.restaurant-switcher select,
+.restaurant-current {
   max-width: 210px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -86,7 +87,13 @@ body { overflow-x: hidden; }
   color: #fff;
   font-size: 0.84rem;
   font-weight: 600;
-  cursor: pointer;
+}
+.restaurant-switcher select { cursor: pointer; }
+.restaurant-current {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
 }
 .restaurant-switcher select:focus { border-color: var(--primary); }
 
@@ -409,6 +416,7 @@ body { overflow-x: hidden; }
 
 /* Usuarios / ajustes */
 .settings-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; }
+.settings-grid.settings-grid-single { grid-template-columns: 1fr; }
 .settings-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 20px; }
 .settings-card h3 { color: #fff; font-size: 1rem; margin-bottom: 4px; }
 .settings-card > p { color: var(--text-muted); font-size: 0.8rem; margin-bottom: 16px; }
