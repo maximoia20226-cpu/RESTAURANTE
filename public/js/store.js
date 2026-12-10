@@ -1334,11 +1334,19 @@ class StoreService {
       if (!restaurant) throw new Error('Restaurante no encontrado');
       const table = this.db.tables.find((t) => t.qrToken === token && t.restaurantId === restaurant.id && t.active);
       if (!table) throw new Error('Código QR inválido');
+      const now = Date.now();
       const activeOrder = this.db.orders
-        .filter((order) => order.tableId === table.id && !['completed', 'cancelled'].includes(order.status))
+        .filter((order) => {
+          if (order.tableId !== table.id) return false;
+          if (!['completed', 'cancelled'].includes(order.status)) return true;
+          const paidAt = Date.parse(order.paidAt || '');
+          return order.paymentStatus === 'paid' && Number.isFinite(paidAt) && now >= paidAt && now - paidAt < 15000;
+        })
         .sort((a, b) => {
+          const activeOrderPriority = Number(['completed', 'cancelled'].includes(a.status))
+            - Number(['completed', 'cancelled'].includes(b.status));
           const currentOrderPriority = Number(b.id === table.currentOrderId) - Number(a.id === table.currentOrderId);
-          return currentOrderPriority || new Date(b.createdAt) - new Date(a.createdAt);
+          return activeOrderPriority || currentOrderPriority || new Date(b.createdAt) - new Date(a.createdAt);
         })[0];
       return {
         restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, currency: restaurant.currency, logoUrl: restaurant.logoUrl, taxRate: restaurant.taxRate, serviceCharge: restaurant.serviceCharge },

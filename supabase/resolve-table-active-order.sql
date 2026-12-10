@@ -1,4 +1,4 @@
--- Devuelve el pedido activo junto a la mesa para que otro dispositivo pueda recuperarlo al escanear el QR.
+-- Devuelve el pedido activo y conserva el pago confirmado durante 15 segundos para evitar que se vuelva a pagar al recargar.
 create or replace function public.resolve_table(p_slug text, p_token uuid)
 returns jsonb
 language plpgsql security definer set search_path = public
@@ -18,8 +18,13 @@ begin
   select jsonb_build_object('id', o.id, 'public_token', o.public_token)
   into v_active_order
   from public.orders o
-  where o.table_id = v_table.id and o.status not in ('completed','cancelled')
-  order by case when o.id = v_table.current_order_id then 0 else 1 end,
+  where o.table_id = v_table.id
+    and (
+      o.status not in ('completed','cancelled')
+      or (o.payment_status = 'paid' and o.paid_at > now() - interval '15 seconds' and o.paid_at <= now())
+    )
+  order by case when o.status not in ('completed','cancelled') then 0 else 1 end,
+    case when o.id = v_table.current_order_id then 0 else 1 end,
     o.created_at desc, o.id desc
   limit 1;
 

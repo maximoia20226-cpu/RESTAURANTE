@@ -11,7 +11,8 @@ const CART_PREFIX = 'rp_v2_client_cart_';
 const TRACK_PREFIX = 'rp_v2_client_track_';
 const LAST_TABLE_KEY = 'rp_v2_client_last_table';
 const CLOSED_SALE_KEY = 'rp_v2_client_closed_sale';
-const REVIEWED_AT_PREFIX = 'rp_v2_reviewed_at_';
+const PAYMENT_CONFIRMED_AT_PREFIX = 'rp_v2_paid_confirmed_at_';
+const SALE_CLOSE_DELAY_MS = 15_000;
 
 const state = {
   slug: CONFIG.defaultSlug,
@@ -42,7 +43,7 @@ const state = {
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const cartKey = () => `${CART_PREFIX}${state.slug}_${state.token || 'browse'}`;
 const trackKey = () => `${TRACK_PREFIX}${state.token || 'browse'}`;
-const reviewedAtKey = (orderId) => `${REVIEWED_AT_PREFIX}${orderId}`;
+const paymentConfirmedAtKey = (orderId) => `${PAYMENT_CONFIRMED_AT_PREFIX}${orderId}`;
 const isDemo = () => store.isDemo();
 const hasTable = () => Boolean(state.table && state.token);
 
@@ -265,7 +266,11 @@ function closeCustomerSale() {
   state.saleCloseTimer = null;
   state.saleCloseAt = 0;
   state.saleClosed = true;
+  const closedOrderId = state.orderId;
   clearTracking();
+  if (closedOrderId) {
+    try { localStorage.removeItem(paymentConfirmedAtKey(closedOrderId)); } catch { /* sin memoria */ }
+  }
   try { localStorage.removeItem(LAST_TABLE_KEY); } catch { /* sin memoria */ }
   $('#menuView').hidden = true;
   $('#trackerView').hidden = false;
@@ -730,9 +735,8 @@ async function refreshTracking() {
 }
 
 function trackingStep(tracking) {
+  if (isOrderPaid(tracking)) return 4;
   const order = tracking?.order || {};
-  const paid = order.paymentStatus === 'paid' || order.status === 'completed' && Number(tracking.paid || 0) >= Number(order.total || 0);
-  if (paid) return 4;
   if (order.kitchenStatus === 'served' || order.status === 'served' || order.status === 'completed') return 3;
   if (order.kitchenStatus === 'ready' || order.status === 'ready') return 2;
   if (order.kitchenStatus === 'preparing' || order.status === 'preparing' || order.status === 'confirmed') return 1;
@@ -743,7 +747,9 @@ function isOrderPaid(tracking = state.tracking) {
   const order = tracking?.order || {};
   const paid = Number(tracking?.paid || 0);
   const total = Number(order.total || 0);
-  return order.paymentStatus === 'paid' || (total > 0 && paid >= total);
+  return order.paymentStatus === 'paid'
+    || tracking?.mobilePaymentStatus === 'completed'
+    || (total > 0 && paid >= total);
 }
 
 function updateWaiterActions() {
@@ -840,26 +846,34 @@ function renderTracker() {
       : paid > 0 ? `💳 Pagar ${money(remaining, state.currency)}` : '💳 Pagar en línea';
   $('#payOnlineBtn').disabled = fullyPaid || paymentPending;
   updateWaiterActions();
-  if (fullyPaid) closePaidMenu();
+  if (fullyPaid) {
+    closePaidMenu();
+    scheduleCustomerSaleClose(order.paidAt);
+  }
 
   const reviewCard = $('#reviewCard');
-  const reviewedAt = Date.parse(order.reviewedAt || localStorage.getItem(reviewedAtKey(order.id)) || '');
   const reviewable = step >= 3 && !isReviewed(order.id) && !order.reviewedAt;
   reviewCard.hidden = !reviewable;
   if (reviewable) {
     $('#reviewComment').value = localStorage.getItem(`rp_v2_review_comment_${order.id}`) || '';
     setReviewStars(Number(localStorage.getItem(`rp_v2_review_stars_${order.id}`) || 0));
   }
-  if (fullyPaid && (order.reviewedAt || isReviewed(order.id)) && Number.isFinite(reviewedAt)) {
-    scheduleCustomerSaleClose(order.paidAt, reviewedAt);
-  }
 }
 
-function scheduleCustomerSaleClose(paidAtValue, reviewedAt) {
+function scheduleCustomerSaleClose(paidAtValue) {
   if (state.saleClosed) return;
-  const paidAt = Date.parse(paidAtValue || '');
-  if (!Number.isFinite(paidAt) || !Number.isFinite(reviewedAt)) return;
-  const closeAt = Math.max(paidAt, reviewedAt) + 60_000;
+  const key = paymentConfirmedAtKey(state.orderId);
+  let paidAt = Date.parse(paidAtValue || '');
+  if (!Number.isFinite(paidAt)) {
+    try { paidAt = Date.parse(localStorage.getItem(key) || ''); } catch { /* sin memoria */ }
+    if (!Number.isFinite(paidAt)) {
+      paidAt = Date.now();
+      try { localStorage.setItem(key, new Date(paidAt).toISOString()); } catch { /* sin memoria */ }
+    }
+  } else {
+    try { localStorage.setItem(key, new Date(paidAt).toISOString()); } catch { /* sin memoria */ }
+  }
+  const closeAt = paidAt + SALE_CLOSE_DELAY_MS;
   if (state.saleCloseAt !== closeAt) {
     if (state.saleCloseTimer) clearTimeout(state.saleCloseTimer);
     state.saleCloseAt = closeAt;
@@ -901,7 +915,6 @@ async function submitReview() {
       customerName: state.customerName || state.tracking?.order?.customerName || null,
     });
     localStorage.setItem(`rp_v2_reviewed_${orderId}`, '1');
-    localStorage.setItem(reviewedAtKey(orderId), new Date().toISOString());
     $('#reviewCard').hidden = true;
     toast('¡Gracias por tu reseña!', 'success', 4200);
     await refreshTracking();
@@ -949,6 +962,7 @@ async function requestBill() {
 async function openPayment() {
   const tracking = state.tracking;
   if (!tracking) return;
+  if (isOrderPaid(tracking)) { toast('Este pedido ya está pagado', 'success'); return; }
   const order = tracking.order;
   const paid = Number(tracking.paid || 0);
   const total = Number(order.total || 0);
