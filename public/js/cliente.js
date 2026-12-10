@@ -848,7 +848,7 @@ function openMobilePayment(order, remaining) {
         </div>
         <div class="form-group" style="margin-bottom:0">
           <label class="form-label" for="mobilePaymentProof">Capture o imagen del comprobante</label>
-          <input class="form-input plain" id="mobilePaymentProof" name="proof" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required>
+          <input class="form-input plain" id="mobilePaymentProof" name="proof" type="file" accept="image/jpeg,image/png,image/webp" required>
           <div class="form-hint">JPG, PNG o WEBP · máximo 5 MB</div>
         </div>
       </form>
