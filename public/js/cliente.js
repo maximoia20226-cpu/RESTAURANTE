@@ -691,7 +691,7 @@ async function showTracker() {
   updateTrackButton();
   window.scrollTo({ top: 0, behavior: 'smooth' });
   await refreshTracking();
-  startPolling();
+  if (!state.saleClosed && state.orderId && state.publicToken) startPolling();
 }
 
 function backToMenu() {
@@ -707,6 +707,7 @@ function backToMenu() {
 
 function startPolling() {
   stopPolling();
+  if (state.saleClosed || !state.orderId || !state.publicToken) return;
   state.pollTimer = setInterval(() => {
     if (document.hidden) return;
     refreshTracking().catch(() => {});
@@ -720,11 +721,15 @@ function stopPolling() {
 
 async function refreshTracking() {
   if (!state.orderId || !state.publicToken) return;
+  const requestedOrderId = state.orderId;
+  const requestedPublicToken = state.publicToken;
   try {
-    const data = await store.getOrderTracking(state.orderId, state.publicToken);
+    const data = await store.getOrderTracking(requestedOrderId, requestedPublicToken);
+    if (state.saleClosed || state.orderId !== requestedOrderId || state.publicToken !== requestedPublicToken) return;
     state.tracking = data;
     renderTracker();
   } catch (err) {
+    if (state.saleClosed || state.orderId !== requestedOrderId || state.publicToken !== requestedPublicToken) return;
     console.warn('Seguimiento no disponible', err);
     if (/no encontrado/i.test(err.message || '')) {
       clearTracking();
@@ -781,7 +786,7 @@ const HERO = [
 
 function renderTracker() {
   const tracking = state.tracking;
-  if (!tracking) return;
+  if (!tracking || state.saleClosed) return;
   const order = tracking.order || {};
   const items = tracking.items || order.items || [];
   const paid = Number(tracking.paid || 0);
@@ -1261,7 +1266,9 @@ function openSplitBill() {
    INICIO
    ============================================================ */
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && state.tracking) refreshTracking().catch(() => {});
+  if (document.hidden || !state.tracking) return;
+  if (isOrderPaid(state.tracking)) scheduleCustomerSaleClose(state.tracking.order?.paidAt);
+  refreshTracking().catch(() => {});
 });
 
 /* Solo arranca cuando la página realmente es la carta del cliente.

@@ -1427,8 +1427,17 @@ class StoreService {
       this.sb.rpc('get_mobile_payment_status', { p_order_id: orderId, p_public_token: publicToken }),
     ]);
     if (trackingResult.error) throw trackingResult.error;
-    if (paymentStatusResult.error) throw paymentStatusResult.error;
-    return { ...toCamel(trackingResult.data), mobilePaymentStatus: paymentStatusResult.data };
+    const tracking = toCamel(trackingResult.data);
+    if (paymentStatusResult.error) {
+      console.warn('No se pudo consultar el estado de Pago Móvil', paymentStatusResult.error);
+      const orderTotal = Number(tracking.order?.total || 0);
+      const paid = Number(tracking.paid || 0);
+      if (tracking.order?.paymentStatus !== 'paid' && !(orderTotal > 0 && paid >= orderTotal)) {
+        throw paymentStatusResult.error;
+      }
+      return { ...tracking, mobilePaymentStatus: null };
+    }
+    return { ...tracking, mobilePaymentStatus: paymentStatusResult.data };
   }
 
   async callWaiter(slug, token, reason = 'Asistencia') {
