@@ -1425,12 +1425,14 @@ class StoreService {
       const latestOrder = this.db.orders
         .filter((order) => order.tableId === table.id)
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
-      const review = latestOrder && this.db.reviews.find((item) => item.orderId === latestOrder.id);
-      const paidAt = Date.parse(latestOrder?.paidAt || '');
-      const reviewedAt = Date.parse(review?.createdAt || '');
-      if (latestOrder?.paymentStatus === 'paid' && Number.isFinite(paidAt) && Number.isFinite(reviewedAt)
-        && Date.now() >= Math.max(paidAt, reviewedAt) + 60000) {
-        throw new Error('La cuenta ya fue cerrada. Solicita ayuda al personal.');
+      const paid = latestOrder
+        ? this.db.payments
+          .filter((payment) => payment.orderId === latestOrder.id && payment.status === 'completed')
+          .reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+        : 0;
+      if (latestOrder && (latestOrder.paymentStatus === 'paid'
+        || Number(latestOrder.total || 0) > 0 && paid >= Number(latestOrder.total))) {
+        throw new Error('El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.');
       }
       const existing = this.db.waiterCalls.find((c) => c.tableId === table.id && c.status === 'pending' && Date.now() - new Date(c.createdAt).getTime() < 90000);
       if (existing) {

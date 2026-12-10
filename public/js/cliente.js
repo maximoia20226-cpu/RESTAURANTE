@@ -257,6 +257,7 @@ function renderShell() {
 
   callBtn.addEventListener('click', () => callWaiter('Asistencia'));
   billBtn.addEventListener('click', () => requestBill());
+  updateWaiterActions();
 
   $('#clientSearch').addEventListener('input', (e) => {
     state.query = e.target.value.toLowerCase().trim();
@@ -630,9 +631,10 @@ async function showTracker() {
 
 function backToMenu() {
   if (state.saleClosed) return;
-  stopPolling();
   $('#trackerView').hidden = true;
   $('#menuView').hidden = false;
+  if (state.orderId && state.publicToken) startPolling();
+  else stopPolling();
   updateTrackButton();
   updateCartBar();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -675,6 +677,24 @@ function trackingStep(tracking) {
   if (order.kitchenStatus === 'ready' || order.status === 'ready') return 2;
   if (order.kitchenStatus === 'preparing' || order.status === 'preparing' || order.status === 'confirmed') return 1;
   return 0;
+}
+
+function isOrderPaid(tracking = state.tracking) {
+  const order = tracking?.order || {};
+  const paid = Number(tracking?.paid || 0);
+  const total = Number(order.total || 0);
+  return order.paymentStatus === 'paid' || (total > 0 && paid >= total);
+}
+
+function updateWaiterActions() {
+  const disabled = !hasTable() || state.saleClosed || isOrderPaid();
+  ['#callWaiterBtn', '#billBtn', '#trackerCallWaiter', '#trackerRequestBill', '#splitBillBtn']
+    .forEach((selector) => {
+      const button = $(selector);
+      if (!button) return;
+      button.disabled = disabled;
+      button.style.opacity = disabled ? '0.45' : '';
+    });
 }
 
 const STEPS = [
@@ -738,7 +758,7 @@ function renderTracker() {
   const paidEl = $('#paymentStatusBadge');
   const paymentPending = tracking.mobilePaymentStatus === 'pending';
   const paymentRejected = tracking.mobilePaymentStatus === 'failed';
-  const fullyPaid = paid >= total && total > 0;
+  const fullyPaid = isOrderPaid(tracking);
   paidEl.className = `badge ${fullyPaid ? 'badge-green' : 'badge-orange'}`;
   paidEl.textContent = fullyPaid ? 'Pagado' : paymentPending ? 'Verificación pendiente' : paid > 0 ? 'Pago parcial' : paymentRejected ? 'Comprobante rechazado' : 'Sin pagar';
 
@@ -759,6 +779,7 @@ function renderTracker() {
       ? paymentRejected ? '📱 Reenviar comprobante' : `📱 Pago Móvil · ${money(remaining, state.currency)}`
       : paid > 0 ? `💳 Pagar ${money(remaining, state.currency)}` : '💳 Pagar en línea';
   $('#payOnlineBtn').disabled = fullyPaid || paymentPending;
+  updateWaiterActions();
 
   const reviewCard = $('#reviewCard');
   const reviewedAt = Date.parse(order.reviewedAt || localStorage.getItem(reviewedAtKey(order.id)) || '');
@@ -834,7 +855,7 @@ async function submitReview() {
    LLAMADOS
    ============================================================ */
 async function callWaiter(reason = 'Asistencia') {
-  if (state.saleClosed) { toast('Esta cuenta ya fue cerrada.', 'info'); return; }
+  if (state.saleClosed || isOrderPaid()) { toast('El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.', 'info'); return; }
   if (!hasTable()) { toast('Escanea el QR de tu mesa para llamar al mesero', 'info'); return; }
   try {
     loading(true);
@@ -848,7 +869,7 @@ async function callWaiter(reason = 'Asistencia') {
 }
 
 async function requestBill() {
-  if (state.saleClosed) { toast('Esta cuenta ya fue cerrada.', 'info'); return; }
+  if (state.saleClosed || isOrderPaid()) { toast('El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.', 'info'); return; }
   if (!hasTable()) { toast('Escanea el QR de tu mesa para pedir la cuenta', 'info'); return; }
   try {
     loading(true);
@@ -1105,6 +1126,7 @@ async function openStripePayment(order, remaining) {
 function openSplitBill() {
   const tracking = state.tracking;
   if (!tracking) { toast('Primero haz un pedido', 'info'); return; }
+  if (isOrderPaid(tracking)) { toast('El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.', 'info'); return; }
   const total = Number(tracking.order?.total || 0);
   const paid = Number(tracking.paid || 0);
   const remaining = Math.max(round2(total - paid), 0);

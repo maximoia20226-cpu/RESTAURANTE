@@ -1652,8 +1652,6 @@ declare
   v_existing uuid;
   v_id uuid;
   v_payment_status text;
-  v_paid_at timestamptz;
-  v_reviewed_at timestamptz;
 begin
   if not public.check_rate_limit('call_waiter:' || p_table_token::text || ':' || coalesce(inet_client_addr()::text, 'anon'), 12, 60) then
     raise exception 'Demasiadas solicitudes. Intenta más tarde.';
@@ -1666,17 +1664,14 @@ begin
   where qr_token = p_table_token and restaurant_id = v_restaurant.id and active;
   if not found then raise exception 'Mesa no válida'; end if;
 
-  select o.payment_status, o.paid_at, r.created_at
-  into v_payment_status, v_paid_at, v_reviewed_at
+  select o.payment_status into v_payment_status
   from public.orders o
-  left join public.reviews r on r.order_id = o.id
   where o.table_id = v_table.id
   order by o.created_at desc, o.id desc
   limit 1;
 
-  if found and v_payment_status = 'paid' and v_paid_at is not null and v_reviewed_at is not null
-    and now() >= greatest(v_paid_at, v_reviewed_at) + interval '1 minute' then
-    raise exception 'La cuenta ya fue cerrada. Solicita ayuda al personal.';
+  if found and v_payment_status = 'paid' then
+    raise exception 'El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.';
   end if;
 
   select id into v_existing from public.waiter_calls
