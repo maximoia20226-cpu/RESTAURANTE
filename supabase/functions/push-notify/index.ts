@@ -51,11 +51,14 @@ Deno.serve(async (request) => {
     return json({ error: 'Evento inexistente o vencido' }, 404);
   }
 
-  const { data: subscriptions, error: subscriptionError } = await supabase
+  let subscriptionQuery = supabase
     .from('push_subscriptions')
     .select('endpoint, subscription, role')
-    .eq('restaurant_id', event.restaurant_id)
-    .in('role', ['waiter', 'kitchen']);
+    .eq('restaurant_id', event.restaurant_id);
+  subscriptionQuery = eventType === 'order'
+    ? subscriptionQuery.in('role', ['waiter', 'kitchen'])
+    : subscriptionQuery.eq('role', 'waiter');
+  const { data: subscriptions, error: subscriptionError } = await subscriptionQuery;
   if (subscriptionError) {
     console.error('No se pudieron consultar las suscripciones push', subscriptionError.message);
     return json({ error: 'No se pudieron consultar los dispositivos' }, 500);
@@ -90,19 +93,22 @@ Deno.serve(async (request) => {
   webpush.setVapidDetails('https://restaurant2-eight.vercel.app', vapidPublicKey, vapidPrivateKey);
   const isOrder = eventType === 'order';
   const isBill = eventType === 'bill';
-  const message = JSON.stringify({
+  const notification = {
     title: isOrder ? 'Nuevo pedido' : isBill ? 'Solicitaron la cuenta' : 'Llamado del salón',
     body: isOrder
       ? 'Hay una comanda nueva para preparar.'
       : isBill ? 'Una mesa está solicitando la cuenta.' : 'Un cliente necesita asistencia.',
     tag: eventKey,
-    url: isOrder ? '/index.html#kitchen' : '/index.html#calls',
-  });
+  };
 
-  const results = await Promise.allSettled(uniqueSubscriptions.map((item) => webpush.sendNotification(
-    item.subscription,
-    message,
-  )));
+  const results = await Promise.allSettled(uniqueSubscriptions.map((item) => {
+    const targetPage = isOrder && item.role === 'waiter' ? 'tables' : isOrder ? 'kitchen' : 'calls';
+    const message = JSON.stringify({
+      ...notification,
+      url: `/index.html?push=${eventType}&record=${recordId}#${targetPage}`,
+    });
+    return webpush.sendNotification(item.subscription, message);
+  }));
   const expiredEndpoints: string[] = [];
   let sent = 0;
   let failed = 0;

@@ -8,8 +8,10 @@ import {
 export default {
   async render(container, ctx) {
     const calls = await store.getWaiterCalls();
-    const canEnablePhoneAlerts = !store.isDemo() && ['waiter', 'kitchen'].includes(store.getRole());
-    let filter = 'pending';
+    const canEnablePhoneAlerts = !store.isDemo() && store.getRole() === 'waiter';
+    const pushTarget = ctx.consumePushTarget(['call', 'bill']);
+    const targetCall = calls.find((call) => call.id === pushTarget?.recordId);
+    let filter = targetCall ? (targetCall.status === 'pending' ? 'pending' : 'all') : 'pending';
 
     const render = () => {
       const visible = filter === 'all' ? calls : calls.filter((c) => c.status === filter);
@@ -35,7 +37,7 @@ export default {
           </div>
         </div>
         ${visible.length ? `<div class="calls-grid">
-          ${visible.map((c) => `<div class="call-card ${c.status}">
+          ${visible.map((c) => `<div class="call-card ${c.status}${c.id === pushTarget?.recordId ? ' push-target' : ''}" data-call="${escapeHtml(c.id)}">
             <div class="call-card-head">
               <div><strong>${escapeHtml(c.table?.name || 'Mesa')}</strong><div class="text-muted" style="font-size:.75rem">${escapeHtml(c.reason)}</div></div>
               <span class="badge ${statusClass(c.status)}">${statusLabel(c.status)}</span>
@@ -50,6 +52,10 @@ export default {
           </div>`).join('')}
         </div>` : emptyState('🔔', 'Sin llamados', 'Los llamados de los clientes aparecerán aquí en tiempo real.')}
       `;
+
+      const targetCard = pushTarget && [...container.querySelectorAll('[data-call]')]
+        .find((card) => card.dataset.call === pushTarget.recordId);
+      targetCard?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
       $$('[data-filter]').forEach((btn) => btn.addEventListener('click', () => { filter = btn.dataset.filter; render(); }));
       $('#callsSound').addEventListener('click', () => {

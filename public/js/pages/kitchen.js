@@ -12,6 +12,7 @@ export default {
     const currency = restaurant?.currency || 'USD';
     const orders = await store.getOrders({ limit: 300 });
     const active = orders.filter((o) => !['completed', 'cancelled'].includes(o.status));
+    const pushTarget = ctx.consumePushTarget(['order']);
 
     const columns = [
       { key: 'pending', title: 'Pendientes', hint: 'Nuevos', icon: '🕐' },
@@ -20,7 +21,7 @@ export default {
       { key: 'served', title: 'Servidos', hint: 'Entregados', icon: '🍽️' },
     ];
     const canCollect = ctx.can('owner', 'admin', 'cashier');
-    const canEnablePhoneAlerts = !store.isDemo() && ['waiter', 'kitchen'].includes(store.getRole());
+    const canEnablePhoneAlerts = !store.isDemo() && store.getRole() === 'kitchen';
 
     const byStatus = (status) => active.filter((o) => (o.kitchenStatus || o.status) === status);
 
@@ -40,7 +41,7 @@ export default {
             <div class="kanban-head"><h3>${col.icon} ${col.title}</h3><span>${list.length} · ${col.hint}</span></div>
             <div class="kanban-body">
               ${list.length ? list.map((o) => `
-                <div class="kitchen-card ${col.key}" data-order="${o.id}">
+                <div class="kitchen-card ${col.key}${o.id === pushTarget?.recordId ? ' push-target' : ''}" data-order="${o.id}">
                   <div class="kitchen-card-head">
                     <div><strong>#${o.orderNumber} · ${escapeHtml(o.table?.name || 'Sin mesa')}</strong><br><small>${escapeHtml(o.customerName || 'Cliente')} · ${timeAgo(o.createdAt)}</small></div>
                     <span class="badge ${statusClass(o.kitchenStatus || o.status)}">${elapsed(o.createdAt)}</span>
@@ -62,6 +63,10 @@ export default {
         }).join('')}
       </div>
     `;
+
+    const targetCard = pushTarget && [...container.querySelectorAll('[data-order]')]
+      .find((card) => card.dataset.order === pushTarget.recordId);
+    targetCard?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
     container.onclick = async (e) => {
       const action = e.target.closest('[data-action]');

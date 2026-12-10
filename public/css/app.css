@@ -289,6 +289,7 @@ body { overflow-x: hidden; }
   padding: 13px;
   border-left: 3px solid var(--color-orange);
 }
+.push-target { outline: 3px solid var(--color-blue); outline-offset: 3px; scroll-margin-top: 80px; }
 .kitchen-card.preparing { border-left-color: var(--color-blue); }
 .kitchen-card.ready { border-left-color: var(--color-green); }
 .kitchen-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }

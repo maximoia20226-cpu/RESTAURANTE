@@ -35,6 +35,9 @@ export default {
     const currency = restaurant?.currency || 'USD';
     const [tables, orders] = await Promise.all([store.getTables(), store.getOrders({ limit: 400 })]);
     const activeOrders = orders.filter((o) => !['completed', 'cancelled'].includes(o.status));
+    const pushTarget = ctx.consumePushTarget(['order']);
+    const targetOrder = activeOrders.find((order) => order.id === pushTarget?.recordId);
+    const targetTable = targetOrder && tables.find((table) => table.id === targetOrder.tableId);
     const byTable = new Map();
     for (const o of activeOrders) {
       if (!o.tableId) continue;
@@ -64,7 +67,7 @@ export default {
           const tOrders = byTable.get(t.id) || [];
           const total = tOrders.reduce((s, o) => s + Number(o.total || 0), 0);
           const last = tOrders[0];
-          return `<div class="table-card status-${t.status}" data-table="${t.id}">
+          return `<div class="table-card status-${t.status}${t.id === targetTable?.id ? ' push-target' : ''}" data-table="${t.id}">
             <div class="table-icon-circle">${t.seats}</div>
             <div class="table-card-number">${escapeHtml(t.name)}</div>
             <span class="badge ${statusClass(t.status)}">${statusLabel(t.status)}</span>
@@ -81,9 +84,9 @@ export default {
       </div>
     `;
 
-    const openTable = (table) => {
+    const openTable = (table, selectedOrderId = null) => {
       const tOrders = byTable.get(table.id) || [];
-      const latest = tOrders[0];
+      const latest = tOrders.find((order) => order.id === selectedOrderId) || tOrders[0];
       const body = `
         <div class="settings-row"><span class="label">Estado</span><span class="badge ${statusClass(table.status)}">${statusLabel(table.status)}</span></div>
         <div class="settings-row"><span class="label">Capacidad</span><span class="value">${table.seats} personas</span></div>
@@ -207,6 +210,13 @@ export default {
 
     $('#tablesRefresh').addEventListener('click', () => ctx.refresh());
     $('#newTableBtn')?.addEventListener('click', openNewTable);
+
+    if (targetTable && targetOrder) {
+      const targetCard = [...container.querySelectorAll('[data-table]')]
+        .find((card) => card.dataset.table === targetTable.id);
+      targetCard?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      openTable(targetTable, targetOrder.id);
+    }
 
     return () => {};
   },

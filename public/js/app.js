@@ -8,9 +8,9 @@ import {
 
 import dashboardPage from './pages/dashboard.js';
 import posPage from './pages/pos.js';
-import tablesPage from './pages/tables.js';
-import kitchenPage from './pages/kitchen.js?v=14';
-import callsPage from './pages/calls.js?v=14';
+import tablesPage from './pages/tables.js?v=11';
+import kitchenPage from './pages/kitchen.js?v=15';
+import callsPage from './pages/calls.js?v=15';
 import menuPage from './pages/menu.js';
 import reviewsPage from './pages/reviews.js';
 import inventoryPage from './pages/inventory.js';
@@ -43,6 +43,7 @@ let badgeTimer = null;
 const ctx = {
   store,
   navigate,
+  consumePushTarget,
   refresh: () => renderRoute(currentPage, true),
   can: (...roles) => roles.includes(store.getRole()) || store.getRole() === 'owner',
   isDemo: () => store.isDemo(),
@@ -134,6 +135,17 @@ function canAccess(page) {
   if (!route) return false;
   const role = store.getRole();
   return route.roles.includes(role) || role === 'owner';
+}
+
+function consumePushTarget(eventTypes) {
+  const url = new URL(location.href);
+  const eventType = url.searchParams.get('push');
+  const recordId = url.searchParams.get('record');
+  if (!eventTypes.includes(eventType) || !recordId) return null;
+  url.searchParams.delete('push');
+  url.searchParams.delete('record');
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  return { eventType, recordId };
 }
 
 function renderRoleNavigation() {
