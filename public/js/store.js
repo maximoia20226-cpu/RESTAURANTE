@@ -932,7 +932,7 @@ class StoreService {
     if (!payments.length) return [];
 
     const { data: orders, error: ordersError } = await this.sb.from('orders')
-      .select('id, order_number, customer_name, restaurant_tables(number, name)')
+      .select('id, order_number, customer_name, restaurant_tables!orders_table_id_fkey(number, name)')
       .in('id', payments.map((payment) => payment.order_id));
     if (ordersError) throw ordersError;
     const orderById = new Map((orders || []).map((row) => [row.id, {
