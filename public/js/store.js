@@ -1396,9 +1396,10 @@ class StoreService {
       const mobilePayment = this.db.payments
         .filter((p) => p.orderId === orderId && p.provider === 'mobile_payment')
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+      const review = this.db.reviews.find((r) => r.orderId === orderId);
       const restaurant = demoRestaurantById(this.db, order.restaurantId) || this.db.restaurant;
       return {
-        order,
+        order: { ...order, reviewedAt: review?.createdAt || null },
         items: order.items || [],
         paid,
         mobilePaymentStatus: mobilePayment?.status || null,
@@ -1421,6 +1422,16 @@ class StoreService {
       if (!restaurant) throw new Error('Restaurante no encontrado');
       const table = this.db.tables.find((t) => t.qrToken === token && t.restaurantId === restaurant.id);
       if (!table) throw new Error('Mesa no válida');
+      const latestOrder = this.db.orders
+        .filter((order) => order.tableId === table.id)
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+      const review = latestOrder && this.db.reviews.find((item) => item.orderId === latestOrder.id);
+      const paidAt = Date.parse(latestOrder?.paidAt || '');
+      const reviewedAt = Date.parse(review?.createdAt || '');
+      if (latestOrder?.paymentStatus === 'paid' && Number.isFinite(paidAt) && Number.isFinite(reviewedAt)
+        && Date.now() >= Math.max(paidAt, reviewedAt) + 60000) {
+        throw new Error('La cuenta ya fue cerrada. Solicita ayuda al personal.');
+      }
       const existing = this.db.waiterCalls.find((c) => c.tableId === table.id && c.status === 'pending' && Date.now() - new Date(c.createdAt).getTime() < 90000);
       if (existing) {
         if (reason === 'Cuenta' && existing.reason !== 'Cuenta') {

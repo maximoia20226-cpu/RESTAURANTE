@@ -10,6 +10,7 @@ import {
 const CART_PREFIX = 'rp_v2_client_cart_';
 const TRACK_PREFIX = 'rp_v2_client_track_';
 const LAST_TABLE_KEY = 'rp_v2_client_last_table';
+const REVIEWED_AT_PREFIX = 'rp_v2_reviewed_at_';
 
 const state = {
   slug: CONFIG.defaultSlug,
@@ -28,6 +29,9 @@ const state = {
   publicToken: null,
   tracking: null,
   pollTimer: null,
+  saleCloseTimer: null,
+  saleCloseAt: 0,
+  saleClosed: false,
   reviewRating: 0,
   customerName: '',
   notes: '',
@@ -36,6 +40,7 @@ const state = {
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const cartKey = () => `${CART_PREFIX}${state.slug}_${state.token || 'browse'}`;
 const trackKey = () => `${TRACK_PREFIX}${state.token || 'browse'}`;
+const reviewedAtKey = (orderId) => `${REVIEWED_AT_PREFIX}${orderId}`;
 const isDemo = () => store.isDemo();
 const hasTable = () => Boolean(state.table && state.token);
 
@@ -190,8 +195,32 @@ function clearTracking() {
   state.publicToken = null;
   state.tracking = null;
   stopPolling();
+  if (state.saleCloseTimer) clearTimeout(state.saleCloseTimer);
+  state.saleCloseTimer = null;
+  state.saleCloseAt = 0;
   try { localStorage.removeItem(trackKey()); } catch { /* noop */ }
   updateTrackButton();
+}
+
+function closeCustomerSale() {
+  state.saleCloseTimer = null;
+  state.saleCloseAt = 0;
+  state.saleClosed = true;
+  clearTracking();
+  $('#menuView').hidden = true;
+  $('#trackerView').hidden = false;
+  $('#backToMenu').hidden = true;
+  $('#trackerCallWaiter').hidden = true;
+  $('#trackerRequestBill').hidden = true;
+  $('#paymentCard').hidden = true;
+  $('#reviewCard').hidden = true;
+  $('#trackerIcon').textContent = '✅';
+  $('#trackerTitle').textContent = 'Cuenta cerrada';
+  $('#trackerSubtitle').textContent = 'Gracias por tu visita. Esta sesión ya no admite llamados ni solicitudes de cuenta.';
+  $('#trackerStatusBadge').className = 'badge badge-green';
+  $('#trackerStatusBadge').textContent = 'Cerrado';
+  $('#clientCartBar').classList.remove('show');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 /* ============================================================
@@ -563,6 +592,10 @@ async function submitOrder() {
       items: state.cart.map((i) => ({ productId: i.productId, quantity: i.quantity, notes: i.notes || null })),
     });
 
+    if (state.saleCloseTimer) clearTimeout(state.saleCloseTimer);
+    state.saleCloseTimer = null;
+    state.saleCloseAt = 0;
+    state.saleClosed = false;
     state.orderId = result.orderId;
     state.publicToken = result.publicToken;
     saveTracking();
@@ -596,6 +629,7 @@ async function showTracker() {
 }
 
 function backToMenu() {
+  if (state.saleClosed) return;
   stopPolling();
   $('#trackerView').hidden = true;
   $('#menuView').hidden = false;
@@ -727,11 +761,33 @@ function renderTracker() {
   $('#payOnlineBtn').disabled = fullyPaid || paymentPending;
 
   const reviewCard = $('#reviewCard');
-  const reviewable = step >= 3 && !isReviewed(order.id);
+  const reviewedAt = Date.parse(order.reviewedAt || localStorage.getItem(reviewedAtKey(order.id)) || '');
+  const reviewable = step >= 3 && !isReviewed(order.id) && !order.reviewedAt;
   reviewCard.hidden = !reviewable;
   if (reviewable) {
     $('#reviewComment').value = localStorage.getItem(`rp_v2_review_comment_${order.id}`) || '';
     setReviewStars(Number(localStorage.getItem(`rp_v2_review_stars_${order.id}`) || 0));
+  }
+  if (fullyPaid && (order.reviewedAt || isReviewed(order.id)) && Number.isFinite(reviewedAt)) {
+    scheduleCustomerSaleClose(order.paidAt, reviewedAt);
+  }
+}
+
+function scheduleCustomerSaleClose(paidAtValue, reviewedAt) {
+  if (state.saleClosed) return;
+  const paidAt = Date.parse(paidAtValue || '');
+  if (!Number.isFinite(paidAt) || !Number.isFinite(reviewedAt)) return;
+  const closeAt = Math.max(paidAt, reviewedAt) + 60_000;
+  if (state.saleCloseAt !== closeAt) {
+    if (state.saleCloseTimer) clearTimeout(state.saleCloseTimer);
+    state.saleCloseAt = closeAt;
+  }
+  if (Date.now() >= closeAt) {
+    closeCustomerSale();
+    return;
+  }
+  if (!state.saleCloseTimer) {
+    state.saleCloseTimer = setTimeout(closeCustomerSale, closeAt - Date.now());
   }
 }
 
@@ -763,8 +819,10 @@ async function submitReview() {
       customerName: state.customerName || state.tracking?.order?.customerName || null,
     });
     localStorage.setItem(`rp_v2_reviewed_${orderId}`, '1');
+    localStorage.setItem(reviewedAtKey(orderId), new Date().toISOString());
     $('#reviewCard').hidden = true;
     toast('¡Gracias por tu reseña!', 'success', 4200);
+    await refreshTracking();
   } catch (err) {
     toast(err.message || 'No se pudo enviar la reseña', 'error');
   } finally {
@@ -776,6 +834,7 @@ async function submitReview() {
    LLAMADOS
    ============================================================ */
 async function callWaiter(reason = 'Asistencia') {
+  if (state.saleClosed) { toast('Esta cuenta ya fue cerrada.', 'info'); return; }
   if (!hasTable()) { toast('Escanea el QR de tu mesa para llamar al mesero', 'info'); return; }
   try {
     loading(true);
@@ -789,6 +848,7 @@ async function callWaiter(reason = 'Asistencia') {
 }
 
 async function requestBill() {
+  if (state.saleClosed) { toast('Esta cuenta ya fue cerrada.', 'info'); return; }
   if (!hasTable()) { toast('Escanea el QR de tu mesa para pedir la cuenta', 'info'); return; }
   try {
     loading(true);
