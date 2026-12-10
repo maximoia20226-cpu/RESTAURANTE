@@ -123,7 +123,7 @@ async function init() {
   try { previousSaleClosed = localStorage.getItem(CLOSED_SALE_KEY) === '1'; } catch { /* sin memoria */ }
   if (fromQr) {
     try {
-      if (previousSaleClosed) localStorage.removeItem(trackKey());
+      localStorage.removeItem(trackKey());
       localStorage.removeItem(CLOSED_SALE_KEY);
     } catch { /* sin memoria */ }
     state.paidMenuClosed = false;
@@ -131,11 +131,13 @@ async function init() {
     state.paidMenuClosed = previousSaleClosed;
   }
 
+  let activeOrder = null;
   try {
     if (token) {
       const resolved = await store.resolveTable(slug, token);
       state.restaurant = resolved.restaurant;
       state.table = resolved.table;
+      activeOrder = resolved.activeOrder || null;
       localStorage.setItem(LAST_TABLE_KEY, JSON.stringify({ slug, token }));
     } else {
       const menu = await store.getPublicMenu(slug);
@@ -157,6 +159,11 @@ async function init() {
 
     loadCart();
     restoreTracking();
+    if (activeOrder?.id && activeOrder?.publicToken) {
+      state.orderId = activeOrder.id;
+      state.publicToken = activeOrder.publicToken;
+      saveTracking();
+    }
     renderShell();
     renderMenu();
 

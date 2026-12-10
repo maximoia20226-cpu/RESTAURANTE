@@ -715,6 +715,7 @@ as $$
 declare
   v_restaurant public.restaurants%rowtype;
   v_table public.restaurant_tables%rowtype;
+  v_active_order jsonb;
 begin
   select * into v_restaurant from public.restaurants where slug = p_slug and active;
   if not found then raise exception 'Restaurante no encontrado'; end if;
@@ -722,6 +723,14 @@ begin
   select * into v_table from public.restaurant_tables
   where qr_token = p_token and restaurant_id = v_restaurant.id and active;
   if not found then raise exception 'Código QR inválido'; end if;
+
+  select jsonb_build_object('id', o.id, 'public_token', o.public_token)
+  into v_active_order
+  from public.orders o
+  where o.table_id = v_table.id and o.status not in ('completed','cancelled')
+  order by case when o.id = v_table.current_order_id then 0 else 1 end,
+    o.created_at desc, o.id desc
+  limit 1;
 
   return jsonb_build_object(
     'restaurant', jsonb_build_object(
@@ -732,7 +741,8 @@ begin
     'table', jsonb_build_object(
       'id', v_table.id, 'number', v_table.number, 'name', v_table.name,
       'seats', v_table.seats, 'status', v_table.status, 'qr_token', v_table.qr_token
-    )
+    ),
+    'active_order', v_active_order
   );
 end;
 $$;

@@ -1334,9 +1334,16 @@ class StoreService {
       if (!restaurant) throw new Error('Restaurante no encontrado');
       const table = this.db.tables.find((t) => t.qrToken === token && t.restaurantId === restaurant.id && t.active);
       if (!table) throw new Error('Código QR inválido');
+      const activeOrder = this.db.orders
+        .filter((order) => order.tableId === table.id && !['completed', 'cancelled'].includes(order.status))
+        .sort((a, b) => {
+          const currentOrderPriority = Number(b.id === table.currentOrderId) - Number(a.id === table.currentOrderId);
+          return currentOrderPriority || new Date(b.createdAt) - new Date(a.createdAt);
+        })[0];
       return {
         restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, currency: restaurant.currency, logoUrl: restaurant.logoUrl, taxRate: restaurant.taxRate, serviceCharge: restaurant.serviceCharge },
         table,
+        activeOrder: activeOrder ? { id: activeOrder.id, publicToken: activeOrder.publicToken } : null,
       };
     }
     const { data, error } = await this.sb.rpc('resolve_table', { p_slug: slug, p_token: token });
