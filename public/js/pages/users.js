@@ -170,17 +170,20 @@ export default {
       });
     });
 
-    container.onclick = async (e) => {
+    container.onchange = async (e) => {
       const roleSelect = e.target.closest('[data-role]');
+      if (!roleSelect || !roleSelect.value) return;
+      try {
+        loading(true);
+        await store.updateMembershipRole(roleSelect.dataset.role, roleSelect.value);
+        toast('Rol actualizado', 'success');
+      } catch (err) { toast(err.message, 'error'); }
+      finally { loading(false); }
+    };
+
+    container.onclick = async (e) => {
       const remove = e.target.closest('[data-remove-member]');
-      if (roleSelect && roleSelect.value) {
-        try {
-          loading(true);
-          await store.updateMembershipRole(roleSelect.dataset.role, roleSelect.value);
-          toast('Rol actualizado', 'success');
-        } catch (err) { toast(err.message, 'error'); }
-        finally { loading(false); }
-      } else if (remove) {
+      if (remove) {
         const ok = await confirmDialog('Quitar acceso', 'El usuario dejará de ver este local. ¿Continuar?', 'Quitar acceso', true);
         if (!ok) return;
         try { loading(true); await store.removeMembership(remove.dataset.removeMember); toast('Acceso removido', 'success'); ctx.refresh(); }
