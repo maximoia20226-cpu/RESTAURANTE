@@ -10,6 +10,7 @@ import {
 const CART_PREFIX = 'rp_v2_client_cart_';
 const TRACK_PREFIX = 'rp_v2_client_track_';
 const LAST_TABLE_KEY = 'rp_v2_client_last_table';
+const CLOSED_SALE_KEY = 'rp_v2_client_closed_sale';
 const REVIEWED_AT_PREFIX = 'rp_v2_reviewed_at_';
 
 const state = {
@@ -32,6 +33,7 @@ const state = {
   saleCloseTimer: null,
   saleCloseAt: 0,
   saleClosed: false,
+  paidMenuClosed: false,
   reviewRating: 0,
   customerName: '',
   notes: '',
@@ -74,11 +76,11 @@ function parseLocation() {
   if (!slug && !token) {
     try {
       const saved = JSON.parse(localStorage.getItem(LAST_TABLE_KEY) || 'null');
-      if (saved?.slug && saved?.token) return saved;
+      if (saved?.slug && saved?.token) return { ...saved, fromQr: false };
     } catch { /* sin memoria */ }
   }
 
-  return { slug: slug || CONFIG.defaultSlug, token };
+  return { slug: slug || CONFIG.defaultSlug, token, fromQr: Boolean(token) };
 }
 
 function renderError(error) {
@@ -94,6 +96,15 @@ function renderError(error) {
   $('#retryBtn')?.addEventListener('click', () => location.reload());
 }
 
+function renderClosedSaleScreen() {
+  $('#clientApp').innerHTML = `<div class="client-error">
+    <div class="error-icon">✅</div>
+    <h2>Venta cerrada</h2>
+    <p>El pago ya fue confirmado. Para volver a ver la carta, escanea nuevamente el código QR de tu mesa.</p>
+  </div>`;
+  $('#clientCartBar').classList.remove('show');
+}
+
 async function init() {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -105,9 +116,20 @@ async function init() {
     console.warn('No se pudo inicializar el almacén', err);
   }
 
-  const { slug, token } = parseLocation();
+  const { slug, token, fromQr } = parseLocation();
   state.slug = slug;
   state.token = token;
+  let previousSaleClosed = false;
+  try { previousSaleClosed = localStorage.getItem(CLOSED_SALE_KEY) === '1'; } catch { /* sin memoria */ }
+  if (fromQr) {
+    try {
+      if (previousSaleClosed) localStorage.removeItem(trackKey());
+      localStorage.removeItem(CLOSED_SALE_KEY);
+    } catch { /* sin memoria */ }
+    state.paidMenuClosed = false;
+  } else {
+    state.paidMenuClosed = previousSaleClosed;
+  }
 
   try {
     if (token) {
@@ -138,8 +160,11 @@ async function init() {
     renderShell();
     renderMenu();
 
+    if (state.paidMenuClosed) closePaidMenu();
     if (state.orderId && state.publicToken) {
       await showTracker();
+    } else if (state.paidMenuClosed) {
+      renderClosedSaleScreen();
     }
   } catch (err) {
     console.warn(err);
@@ -202,11 +227,39 @@ function clearTracking() {
   updateTrackButton();
 }
 
+function removeTableFromAddress() {
+  const url = new URL(location.href);
+  const parts = url.pathname.split('/').filter(Boolean);
+  if (parts[0] === 'menu' || parts[0] === 'carta') url.pathname = '/cliente';
+  ['slug', 'restaurante', 'mesa', 'token', 't'].forEach((key) => url.searchParams.delete(key));
+  url.hash = '';
+  history.replaceState(history.state, '', `${url.pathname}${url.search}`);
+}
+
+function closePaidMenu() {
+  const firstClose = !state.paidMenuClosed;
+  state.paidMenuClosed = true;
+  if (firstClose) {
+    try {
+      localStorage.setItem(CLOSED_SALE_KEY, '1');
+      localStorage.removeItem(cartKey());
+    } catch { /* sin memoria */ }
+    state.cart = [];
+    removeTableFromAddress();
+  }
+  $('#menuView').hidden = true;
+  $('#trackerView').hidden = false;
+  $('#backToMenu').hidden = true;
+  $('#clientCartBar').classList.remove('show');
+  updateWaiterActions();
+}
+
 function closeCustomerSale() {
   state.saleCloseTimer = null;
   state.saleCloseAt = 0;
   state.saleClosed = true;
   clearTracking();
+  try { localStorage.removeItem(LAST_TABLE_KEY); } catch { /* sin memoria */ }
   $('#menuView').hidden = true;
   $('#trackerView').hidden = false;
   $('#backToMenu').hidden = true;
@@ -630,7 +683,7 @@ async function showTracker() {
 }
 
 function backToMenu() {
-  if (state.saleClosed) return;
+  if (state.saleClosed || state.paidMenuClosed) return;
   $('#trackerView').hidden = true;
   $('#menuView').hidden = false;
   if (state.orderId && state.publicToken) startPolling();
@@ -687,7 +740,7 @@ function isOrderPaid(tracking = state.tracking) {
 }
 
 function updateWaiterActions() {
-  const disabled = !hasTable() || state.saleClosed || isOrderPaid();
+  const disabled = !hasTable() || state.saleClosed || state.paidMenuClosed || isOrderPaid();
   ['#callWaiterBtn', '#billBtn', '#trackerCallWaiter', '#trackerRequestBill', '#splitBillBtn']
     .forEach((selector) => {
       const button = $(selector);
@@ -780,6 +833,7 @@ function renderTracker() {
       : paid > 0 ? `💳 Pagar ${money(remaining, state.currency)}` : '💳 Pagar en línea';
   $('#payOnlineBtn').disabled = fullyPaid || paymentPending;
   updateWaiterActions();
+  if (fullyPaid) closePaidMenu();
 
   const reviewCard = $('#reviewCard');
   const reviewedAt = Date.parse(order.reviewedAt || localStorage.getItem(reviewedAtKey(order.id)) || '');
@@ -855,7 +909,7 @@ async function submitReview() {
    LLAMADOS
    ============================================================ */
 async function callWaiter(reason = 'Asistencia') {
-  if (state.saleClosed || isOrderPaid()) { toast('El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.', 'info'); return; }
+  if (state.saleClosed || state.paidMenuClosed || isOrderPaid()) { toast('El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.', 'info'); return; }
   if (!hasTable()) { toast('Escanea el QR de tu mesa para llamar al mesero', 'info'); return; }
   try {
     loading(true);
@@ -869,7 +923,7 @@ async function callWaiter(reason = 'Asistencia') {
 }
 
 async function requestBill() {
-  if (state.saleClosed || isOrderPaid()) { toast('El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.', 'info'); return; }
+  if (state.saleClosed || state.paidMenuClosed || isOrderPaid()) { toast('El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.', 'info'); return; }
   if (!hasTable()) { toast('Escanea el QR de tu mesa para pedir la cuenta', 'info'); return; }
   try {
     loading(true);
@@ -1126,7 +1180,7 @@ async function openStripePayment(order, remaining) {
 function openSplitBill() {
   const tracking = state.tracking;
   if (!tracking) { toast('Primero haz un pedido', 'info'); return; }
-  if (isOrderPaid(tracking)) { toast('El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.', 'info'); return; }
+  if (state.paidMenuClosed || isOrderPaid(tracking)) { toast('El pago ya fue confirmado. No se pueden enviar llamados ni pedir la cuenta.', 'info'); return; }
   const total = Number(tracking.order?.total || 0);
   const paid = Number(tracking.paid || 0);
   const remaining = Math.max(round2(total - paid), 0);
