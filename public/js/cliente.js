@@ -702,17 +702,29 @@ function renderTracker() {
   `;
 
   const paidEl = $('#paymentStatusBadge');
-  paidEl.className = `badge ${paid >= total && total > 0 ? 'badge-green' : paid > 0 ? 'badge-orange' : 'badge-orange'}`;
-  paidEl.textContent = paid >= total && total > 0 ? 'Pagado' : paid > 0 ? 'Pago parcial' : 'Sin pagar';
+  const paymentPending = tracking.mobilePaymentStatus === 'pending';
+  const paymentRejected = tracking.mobilePaymentStatus === 'failed';
+  const fullyPaid = paid >= total && total > 0;
+  paidEl.className = `badge ${fullyPaid ? 'badge-green' : 'badge-orange'}`;
+  paidEl.textContent = fullyPaid ? 'Pagado' : paymentPending ? 'Verificación pendiente' : paid > 0 ? 'Pago parcial' : paymentRejected ? 'Comprobante rechazado' : 'Sin pagar';
 
-  $('#paymentHelp').textContent = paid >= total && total > 0
+  $('#paymentHelp').textContent = fullyPaid
     ? '¡Pago completado! Gracias por tu visita.'
-    : paid > 0
-      ? `Has pagado ${money(paid, state.currency)}. Falta ${money(remaining, state.currency)}.`
-      : 'Puedes pagar en línea o solicitar la cuenta al mesero.';
+    : paymentPending
+      ? 'Recibimos tu comprobante. El administrador verificará el pago antes de confirmarlo.'
+      : paymentRejected
+        ? 'El último comprobante fue rechazado. Verifica los datos y envía uno nuevo.'
+        : paid > 0
+          ? `Has pagado ${money(paid, state.currency)}. Falta ${money(remaining, state.currency)}.`
+          : 'Puedes pagar con Pago Móvil o solicitar la cuenta al mesero.';
 
-  $('#payOnlineBtn').textContent = paid > 0 ? `💳 Pagar ${money(remaining, state.currency)}` : '💳 Pagar en línea';
-  $('#payOnlineBtn').disabled = paid >= total && total > 0;
+  const mobilePaymentEnabled = Boolean(state.restaurant?.mobilePayment?.enabled);
+  $('#payOnlineBtn').textContent = paymentPending
+    ? '⏳ Comprobante en revisión'
+    : mobilePaymentEnabled
+      ? paymentRejected ? '📱 Reenviar comprobante' : `📱 Pago Móvil · ${money(remaining, state.currency)}`
+      : paid > 0 ? `💳 Pagar ${money(remaining, state.currency)}` : '💳 Pagar en línea';
+  $('#payOnlineBtn').disabled = fullyPaid || paymentPending;
 
   const reviewCard = $('#reviewCard');
   const reviewable = step >= 3 && !isReviewed(order.id);
@@ -803,8 +815,75 @@ async function openPayment() {
   if (remaining <= 0) { toast('Este pedido ya está pagado', 'success'); return; }
 
   if (isDemo()) return openDemoPayment(order, remaining);
+  if (state.restaurant?.mobilePayment?.enabled) return openMobilePayment(order, remaining);
   if (isSupabaseConfigured() && CONFIG.stripePublishableKey) return openStripePayment(order, remaining);
   return openPaymentUnavailable(remaining);
+}
+
+function openMobilePayment(order, remaining) {
+  const payment = state.restaurant.mobilePayment;
+  const overlay = modal.open({
+    title: 'Pago Móvil',
+    size: 'sm',
+    body: `
+      <div class="payment-stats" style="margin-bottom:12px">
+        <span>Pedido <b>#${escapeHtml(order.orderNumber || '—')}</b></span>
+        <span>Saldo <b>${money(remaining, state.currency)}</b></span>
+      </div>
+      <div class="tracker-note" style="margin-bottom:14px">
+        <span>🏦</span>
+        <span>Realiza el pago desde tu banco y luego adjunta el capture. El pedido no se marcará pagado hasta que el administrador lo verifique.</span>
+      </div>
+      <div class="settings-card" style="margin-bottom:14px">
+        <div class="settings-row"><span class="label">Banco</span><strong>${escapeHtml(payment.bank || '—')}</strong></div>
+        <div class="settings-row"><span class="label">Teléfono</span><strong>${escapeHtml(payment.phone || '—')}</strong></div>
+        <div class="settings-row"><span class="label">Cédula / RIF</span><strong>${escapeHtml(payment.idNumber || '—')}</strong></div>
+        <div class="settings-row"><span class="label">Titular</span><strong>${escapeHtml(payment.accountHolder || '—')}</strong></div>
+        <div class="settings-row"><span class="label">Monto</span><strong>${money(remaining, state.currency)}</strong></div>
+      </div>
+      <form id="mobilePaymentForm">
+        <div class="form-group">
+          <label class="form-label" for="mobilePaymentReference">Número de referencia (opcional)</label>
+          <input class="form-input plain" id="mobilePaymentReference" name="reference" maxlength="80" autocomplete="off">
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label class="form-label" for="mobilePaymentProof">Capture o imagen del comprobante</label>
+          <input class="form-input plain" id="mobilePaymentProof" name="proof" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required>
+          <div class="form-hint">JPG, PNG o WEBP · máximo 5 MB</div>
+        </div>
+      </form>
+    `,
+    footer: `<button class="btn btn-secondary" data-modal-close>Cancelar</button>
+             <button class="btn btn-success" id="submitMobilePayment">Enviar comprobante</button>`,
+  });
+
+  overlay.querySelector('#submitMobilePayment').addEventListener('click', async () => {
+    const form = overlay.querySelector('#mobilePaymentForm');
+    if (!form.reportValidity()) return;
+    const file = form.elements.proof.files?.[0];
+    if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5242880) {
+      toast('Adjunta una imagen JPG, PNG o WEBP de hasta 5 MB', 'error');
+      return;
+    }
+
+    try {
+      loading(true);
+      await store.submitMobilePaymentProof(
+        order.id,
+        state.publicToken,
+        state.restaurant.id,
+        file,
+        form.elements.reference.value,
+      );
+      modal.close();
+      toast('Comprobante enviado. El administrador verificará tu pago.', 'success', 5000);
+      await refreshTracking();
+    } catch (error) {
+      toast(error.message || 'No se pudo enviar el comprobante', 'error', 5000);
+    } finally {
+      loading(false);
+    }
+  });
 }
 
 function openPaymentUnavailable(remaining) {
@@ -814,7 +893,7 @@ function openPaymentUnavailable(remaining) {
     body: `<div class="empty-state" style="padding:14px 0 4px">
       <div class="empty-icon">💳</div>
       <h3>Pago en línea no configurado</h3>
-      <p>Puedes pagar en efectivo o con tarjeta al mesero. También puedes pedir la cuenta desde aquí.</p>
+      <p>El administrador aún no configuró Pago Móvil. Puedes pedir la cuenta al mesero para pagar en efectivo o con tarjeta.</p>
       <p class="text-muted" style="font-size:.78rem">Saldo pendiente: <b style="color:#fff">${money(remaining, state.currency)}</b></p>
     </div>`,
     footer: `<button class="btn btn-secondary" data-modal-close>Cerrar</button>

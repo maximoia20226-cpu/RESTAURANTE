@@ -211,7 +211,9 @@ https://TU-PROYECTO.supabase.co/functions/v1/stripe-webhook
 5. Eventos mínimos: `payment_intent.succeeded`, `payment_intent.payment_failed`.
 6. Copia el signing secret (`whsec_...`) a `STRIPE_WEBHOOK_SECRET`.
 
-Si no configuras Stripe, la carta sigue funcionando: el cliente puede pedir la cuenta al mesero y el cobro se hace desde el panel (efectivo, tarjeta, transferencia o QR).
+Si no configuras Stripe, la carta sigue funcionando. El administrador puede configurar Pago Móvil en **Usuarios y ajustes**; el cliente verá los datos, enviará una imagen del comprobante y el administrador la aprobará o rechazará en **Pagos por verificar**. El pedido no se marca pagado hasta la aprobación.
+
+Para habilitar este flujo, ejecuta `supabase/mobile-payments.sql` en Supabase SQL Editor después de `supabase/schema.sql` (también es necesario en proyectos ya existentes). El comprobante se guarda en un bucket privado y solo owner/admin puede abrirlo. En **Usuarios y ajustes**, activa Pago Móvil e introduce banco, teléfono, cédula/RIF y titular. Se aceptan imágenes JPG, PNG y WEBP de hasta 5 MB.
 
 ### Avisos push en el teléfono
 

@@ -24,6 +24,7 @@ export default {
     const subscription = store.getSubscription();
     const currentPlan = plans.find((p) => p.id === (subscription?.planId || restaurant.plan)) || plans[1] || plans[0];
     const me = store.getUser();
+    const mobilePayment = restaurant.settings?.mobilePayment || {};
 
     const renderMembers = () => members.map((m) => `
       <div class="member-row">
@@ -50,6 +51,19 @@ export default {
           <div class="form-group" style="margin:0"><label class="form-label">Impuesto (%)</label><input class="form-input plain" name="taxRate" type="number" min="0" step="0.01" value="${restaurant.taxRate ?? 12}"></div>
           <div class="form-group" style="margin:0"><label class="form-label">Servicio (%)</label><input class="form-input plain" name="serviceCharge" type="number" min="0" step="0.01" value="${restaurant.serviceCharge ?? 0}"></div>
           <div class="form-group" style="margin:0"><label class="form-label">Logo (URL)</label><input class="form-input plain" name="logoUrl" value="${escapeHtml(restaurant.logoUrl || '')}"></div>
+          <div class="form-group full" style="margin:12px 0 0;padding:14px;border:1px solid var(--border-subtle);border-radius:12px">
+            <label class="form-label" style="display:flex;align-items:center;gap:8px">
+              <input name="mobilePaymentEnabled" type="checkbox" ${mobilePayment.enabled ? 'checked' : ''}>
+              Habilitar Pago Móvil para clientes
+            </label>
+            <p class="form-hint">Los clientes verán estos datos al pagar. El pago solo se confirma cuando un administrador aprueba el comprobante.</p>
+            <div class="form-grid">
+              <div class="form-group" style="margin:0"><label class="form-label">Banco</label><input class="form-input plain" name="mobilePaymentBank" data-mobile-payment value="${escapeHtml(mobilePayment.bank || '')}" placeholder="Banco receptor"></div>
+              <div class="form-group" style="margin:0"><label class="form-label">Teléfono Pago Móvil</label><input class="form-input plain" name="mobilePaymentPhone" data-mobile-payment type="tel" value="${escapeHtml(mobilePayment.phone || '')}" placeholder="0412-1234567"></div>
+              <div class="form-group" style="margin:0"><label class="form-label">Cédula / RIF</label><input class="form-input plain" name="mobilePaymentIdNumber" data-mobile-payment value="${escapeHtml(mobilePayment.idNumber || '')}" placeholder="V-12345678"></div>
+              <div class="form-group" style="margin:0"><label class="form-label">Titular de la cuenta</label><input class="form-input plain" name="mobilePaymentAccountHolder" data-mobile-payment value="${escapeHtml(mobilePayment.accountHolder || '')}" placeholder="Nombre del titular"></div>
+            </div>
+          </div>
         </div>
         <button class="btn btn-primary mt-2" id="saveSettings" type="button">Guardar ajustes</button>
       </form>`;
@@ -167,6 +181,8 @@ export default {
 
     $('#saveSettings').addEventListener('click', async () => {
       const form = $('#restaurantForm');
+      const mobilePaymentEnabled = form.elements.mobilePaymentEnabled.checked;
+      form.querySelectorAll('[data-mobile-payment]').forEach((input) => { input.required = mobilePaymentEnabled; });
       if (!form.reportValidity()) return;
       const data = Object.fromEntries(new FormData(form).entries());
       try {
@@ -175,6 +191,16 @@ export default {
           name: data.name, slug: data.slug, phone: data.phone, email: data.email, address: data.address,
           currency: data.currency, taxRate: Number(data.taxRate), serviceCharge: Number(data.serviceCharge),
           logoUrl: data.logoUrl,
+          settings: {
+            ...(restaurant.settings || {}),
+            mobilePayment: {
+              enabled: mobilePaymentEnabled,
+              bank: data.mobilePaymentBank || '',
+              phone: data.mobilePaymentPhone || '',
+              idNumber: data.mobilePaymentIdNumber || '',
+              accountHolder: data.mobilePaymentAccountHolder || '',
+            },
+          },
         });
         toast('Ajustes guardados', 'success');
         ctx.refresh();

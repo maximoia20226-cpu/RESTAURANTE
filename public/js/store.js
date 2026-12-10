@@ -918,6 +918,89 @@ class StoreService {
     return data.map(toCamel);
   }
 
+  async getPendingMobilePayments() {
+    if (this.demo) return [];
+    if (!['owner', 'admin'].includes(this.getRole())) throw new Error('Solo el administrador puede revisar pagos');
+    const restaurant = this.requireRestaurant();
+    const { data: payments, error } = await this.sb.from('payments')
+      .select('id, order_id, amount, transfer_reference, proof_path, created_at')
+      .eq('restaurant_id', restaurant.id)
+      .eq('provider', 'mobile_payment')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    if (!payments.length) return [];
+
+    const { data: orders, error: ordersError } = await this.sb.from('orders')
+      .select('id, order_number, customer_name, restaurant_tables(number, name)')
+      .in('id', payments.map((payment) => payment.order_id));
+    if (ordersError) throw ordersError;
+    const orderById = new Map((orders || []).map((row) => [row.id, {
+      ...toCamel(row),
+      table: row.restaurant_tables ? toCamel(row.restaurant_tables) : null,
+    }]));
+    return payments.map((payment) => ({
+      ...toCamel(payment),
+      order: orderById.get(payment.order_id) || null,
+    }));
+  }
+
+  async getMobileProofUrl(path) {
+    if (this.demo) throw new Error('Los comprobantes privados requieren Supabase');
+    if (!['owner', 'admin'].includes(this.getRole())) throw new Error('Solo el administrador puede ver comprobantes');
+    const { data, error } = await this.sb.storage.from('payment-proofs').createSignedUrl(path, 300);
+    if (error) throw error;
+    return data.signedUrl;
+  }
+
+  async submitMobilePaymentProof(orderId, publicToken, restaurantId, file, transferReference = '') {
+    if (this.demo || !this.sb) throw new Error('El envío de Pago Móvil requiere una conexión con Supabase');
+    if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size < 1 || file.size > 5242880) {
+      throw new Error('Adjunta una imagen JPG, PNG o WEBP de hasta 5 MB');
+    }
+    if (!restaurantId) throw new Error('No se pudo identificar el local para este comprobante');
+    const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type];
+    const fileId = globalThis.crypto?.randomUUID
+      ? crypto.randomUUID()
+      : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+        const random = Math.random() * 16 | 0;
+        return (char === 'x' ? random : (random & 0x3 | 0x8)).toString(16);
+      });
+    const path = `${restaurantId}/${orderId}/${publicToken}/${fileId}.${extension}`;
+    const { error: uploadError } = await this.sb.storage.from('payment-proofs').upload(path, file, {
+      cacheControl: '3600',
+      contentType: file.type,
+      upsert: false,
+    });
+    if (uploadError) throw uploadError;
+
+    const { data, error } = await this.sb.rpc('submit_mobile_payment_proof', {
+      p_order_id: orderId,
+      p_public_token: publicToken,
+      p_proof_path: path,
+      p_transfer_reference: transferReference.trim() || null,
+    });
+    if (error) {
+      const { error: cleanupError } = await this.sb.storage.from('payment-proofs').remove([path]);
+      if (cleanupError) console.error('No se pudo limpiar el comprobante rechazado por el servidor', cleanupError);
+      throw error;
+    }
+    emit('payment', { orderId });
+    return data;
+  }
+
+  async reviewMobilePayment(paymentId, approved) {
+    if (this.demo) throw new Error('La verificación de pagos requiere una cuenta conectada a Supabase');
+    if (!['owner', 'admin'].includes(this.getRole())) throw new Error('Solo el administrador puede revisar pagos');
+    const { data, error } = await this.sb.rpc('review_mobile_payment', {
+      p_payment_id: paymentId,
+      p_approved: approved,
+    });
+    if (error) throw error;
+    emit('payment', { paymentId, approved });
+    return toCamel(data);
+  }
+
   async addPayment(orderId, amount, method = 'cash', splitLabel = null) {
     if (this.demo) {
       const order = this.db.orders.find((o) => o.id === orderId);
@@ -1267,15 +1350,21 @@ class StoreService {
       if (!restaurant) throw new Error('Restaurante no encontrado');
       const products = this.db.products.filter((p) => p.restaurantId === restaurant.id && p.isAvailable);
       return {
-        restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, currency: restaurant.currency, logoUrl: restaurant.logoUrl, taxRate: restaurant.taxRate, serviceCharge: restaurant.serviceCharge, address: restaurant.address, phone: restaurant.phone },
+        restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, currency: restaurant.currency, logoUrl: restaurant.logoUrl, taxRate: restaurant.taxRate, serviceCharge: restaurant.serviceCharge, address: restaurant.address, phone: restaurant.phone, mobilePayment: restaurant.settings?.mobilePayment || null },
         categories: this.db.categories.filter((c) => c.restaurantId === restaurant.id && c.active).sort((a, b) => a.sortOrder - b.sortOrder),
         products: products.sort((a, b) => a.sortOrder - b.sortOrder),
         featured: products.filter((p) => p.isFeatured),
       };
     }
-    const { data, error } = await this.sb.rpc('get_public_menu', { p_slug: slug });
-    if (error) throw error;
-    return toCamel(data);
+    const [menuResult, paymentResult] = await Promise.all([
+      this.sb.rpc('get_public_menu', { p_slug: slug }),
+      this.sb.rpc('get_mobile_payment_config', { p_slug: slug }),
+    ]);
+    if (menuResult.error) throw menuResult.error;
+    if (paymentResult.error) throw paymentResult.error;
+    const menu = toCamel(menuResult.data);
+    menu.restaurant.mobilePayment = toCamel(paymentResult.data);
+    return menu;
   }
 
   async placeQrOrder({ slug, token, customerName, items, notes }) {
@@ -1304,18 +1393,26 @@ class StoreService {
       const order = this.db.orders.find((o) => o.id === orderId && o.publicToken === publicToken);
       if (!order) throw new Error('Pedido no encontrado');
       const paid = this.db.payments.filter((p) => p.orderId === orderId && p.status === 'completed').reduce((s, p) => s + p.amount, 0);
+      const mobilePayment = this.db.payments
+        .filter((p) => p.orderId === orderId && p.provider === 'mobile_payment')
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
       const restaurant = demoRestaurantById(this.db, order.restaurantId) || this.db.restaurant;
       return {
         order,
         items: order.items || [],
         paid,
+        mobilePaymentStatus: mobilePayment?.status || null,
         restaurant: { name: restaurant.name, currency: restaurant.currency },
         table: this.db.tables.find((t) => t.id === order.tableId) || { number: '—', name: 'Sin mesa' },
       };
     }
-    const { data, error } = await this.sb.rpc('get_order_tracking', { p_order_id: orderId, p_public_token: publicToken });
-    if (error) throw error;
-    return toCamel(data);
+    const [trackingResult, paymentStatusResult] = await Promise.all([
+      this.sb.rpc('get_order_tracking', { p_order_id: orderId, p_public_token: publicToken }),
+      this.sb.rpc('get_mobile_payment_status', { p_order_id: orderId, p_public_token: publicToken }),
+    ]);
+    if (trackingResult.error) throw trackingResult.error;
+    if (paymentStatusResult.error) throw paymentStatusResult.error;
+    return { ...toCamel(trackingResult.data), mobilePaymentStatus: paymentStatusResult.data };
   }
 
   async callWaiter(slug, token, reason = 'Asistencia') {

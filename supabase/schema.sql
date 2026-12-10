@@ -588,7 +588,7 @@ declare
   v_remaining numeric(12,2);
   v_status text;
 begin
-  select * into v_order from public.orders where id = p_order_id;
+  select * into v_order from public.orders where id = p_order_id for update;
   if not found then raise exception 'Pedido no encontrado'; end if;
   if not public.has_role(v_order.restaurant_id, array['owner','admin','cashier']) then raise exception 'No autorizado'; end if;
   if p_amount is null or p_amount <= 0 then raise exception 'Monto inválido'; end if;
@@ -1553,7 +1553,7 @@ begin
     raise exception 'Demasiadas solicitudes. Intenta más tarde.';
   end if;
 
-  select * into v_order from public.orders where id = p_order_id;
+  select * into v_order from public.orders where id = p_order_id for update;
   if not found then raise exception 'Pedido no encontrado'; end if;
   if not public.has_role(v_order.restaurant_id, array['owner','admin','cashier']) then raise exception 'No autorizado'; end if;
   if p_amount is null or p_amount <= 0 or p_amount <> p_amount then raise exception 'Monto inválido'; end if;

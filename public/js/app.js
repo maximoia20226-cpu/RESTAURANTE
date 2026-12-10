@@ -17,6 +17,7 @@ import inventoryPage from './pages/inventory.js';
 import purchasesPage from './pages/purchases.js';
 import reportsPage from './pages/reports.js';
 import usersPage from './pages/users.js';
+import paymentsPage from './pages/payments.js?v=1';
 
 const routes = {
   dashboard: { page: dashboardPage, title: 'Dashboard', roles: ['owner', 'admin'], live: true },
@@ -29,6 +30,7 @@ const routes = {
   inventory: { page: inventoryPage, title: 'Inventario', roles: ['owner', 'admin'], live: false },
   purchases: { page: purchasesPage, title: 'Compras', roles: ['owner', 'admin'], live: false },
   reports: { page: reportsPage, title: 'Reportes', roles: ['owner', 'admin'], live: false },
+  payments: { page: paymentsPage, title: 'Pagos por verificar', roles: ['owner', 'admin'], live: true },
   users: { page: usersPage, title: 'Usuarios y ajustes', roles: ['owner', 'admin'], live: false },
 };
 
