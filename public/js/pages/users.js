@@ -16,13 +16,14 @@ export default {
   async render(container, ctx) {
     const restaurant = store.getRestaurant();
     const isSuperAdmin = store.isPlatformAdmin();
+    const canManage = isSuperAdmin || ['owner', 'admin'].includes(store.getRole());
     const [members, plans, tables] = await Promise.all([
       store.getMemberships(),
-      isSuperAdmin ? store.getPlans() : Promise.resolve([]),
+      canManage ? store.getPlans() : Promise.resolve([]),
       store.getTables(),
     ]);
-    const subscription = isSuperAdmin ? store.getSubscription() : null;
-    const currentPlan = isSuperAdmin
+    const subscription = canManage ? store.getSubscription() : null;
+    const currentPlan = canManage
       ? (plans.find((p) => p.id === (subscription?.planId || restaurant.plan)) || plans[1] || plans[0])
       : null;
     const me = store.getUser();
@@ -35,10 +36,10 @@ export default {
           <strong>${escapeHtml(m.profile?.fullName || 'Usuario')} ${m.userId === me?.id ? '<span class="mini-tag green">Tú</span>' : ''}</strong>
           <span>${escapeHtml(m.profile?.email || '')}</span>
         </div>
-        <select class="role-select" data-role="${m.id}" ${m.userId === me?.id || (!isSuperAdmin && m.role === 'owner') ? 'disabled' : ''}>
+        <select class="role-select" data-role="${m.id}" ${m.userId === me?.id ? 'disabled' : ''}>
           ${ROLES.map(([v, l]) => `<option value="${v}" ${m.role === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
-        ${m.userId === me?.id || (!isSuperAdmin && m.role === 'owner') ? '' : `<button class="btn btn-danger btn-sm" data-remove-member="${m.id}">×</button>`}
+        ${m.userId === me?.id ? '' : `<button class="btn btn-danger btn-sm" data-remove-member="${m.id}">×</button>`}
       </div>`).join('');
 
     const settingsForm = `
@@ -70,7 +71,7 @@ export default {
         <button class="btn btn-primary mt-2" id="saveSettings" type="button">Guardar ajustes</button>
       </form>`;
 
-    const superAdminColumn = isSuperAdmin ? `
+    const manageColumn = canManage ? `
         <div>
           <div class="plan-box">
             <div style="display:flex;justify-content:space-between;align-items:flex-start">
@@ -96,16 +97,16 @@ export default {
 
           <div class="settings-card mt-2">
             <h3>Multi-local</h3>
-            <p>Crea otro restaurante con su propio correo y contraseña para mantener cada local aislado.</p>
+            <p>Crea otro restaurante y administra ambos desde la misma cuenta.</p>
             <button class="btn btn-secondary w-full" id="newRestaurantBtn">+ Crear nuevo local</button>
           </div>
         </div>` : '';
 
     container.innerHTML = `
-      ${pageHeader('Usuarios y ajustes', isSuperAdmin ? 'Equipo, configuración del local y plan' : 'Equipo y configuración del local', `
+      ${pageHeader('Usuarios y ajustes', canManage ? 'Equipo, configuración del local y plan' : 'Equipo y configuración del local', `
         <button class="btn btn-secondary" id="publicMenuBtn">Abrir carta pública</button>
       `)}
-      <div class="settings-grid${isSuperAdmin ? '' : ' settings-grid-single'}">
+      <div class="settings-grid${canManage ? '' : ' settings-grid-single'}">
         <div>
           <div class="data-table-card">
             <div style="padding:18px 20px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between">
@@ -121,7 +122,7 @@ export default {
             ${settingsForm}
           </div>
         </div>
-        ${superAdminColumn}
+        ${manageColumn}
       </div>
     `;
 
@@ -140,8 +141,7 @@ export default {
     });
 
     const inviteRoles = ROLES.filter(([v]) => {
-      if (isSuperAdmin) return true;
-      if (store.getRole() === 'owner') return v !== 'owner';
+      if (canManage) return v !== 'owner';
       return ['waiter', 'cashier', 'kitchen'].includes(v);
     });
 
@@ -240,10 +240,10 @@ export default {
           <div class="form-group full" style="margin:0"><label class="form-label">Slug</label><input class="form-input plain" name="slug" placeholder="restaurante-centro"><div class="form-hint">Se usa en la URL de la carta QR.</div></div>
           <div class="form-group full" style="margin:4px 0 0;padding:12px;border:1px solid var(--border-subtle);border-radius:10px">
             <label class="checkbox-line" style="margin-bottom:6px">
-              <input type="checkbox" name="assignOwner" id="assignOwnerToggle" checked>
-              <span>Asignar correo y contraseña propios al propietario</span>
+              <input type="checkbox" name="assignOwner" id="assignOwnerToggle">
+              <span>Asignar un propietario con su propio correo (opcional)</span>
             </label>
-            <div class="form-hint" style="margin:0 0 10px">Cada persona que administre otro restaurante debe entrar con su propio correo para no ver otros locales.</div>
+            <div class="form-hint" style="margin:0 0 10px">Si lo dejas vacío, el local queda bajo tu misma cuenta y podrás cambiar entre locales desde el selector.</div>
             <div id="ownerFieldsWrap" class="form-grid" style="gap:10px">
               <div class="form-group full" style="margin:0"><label class="form-label">Nombre del propietario</label><input class="form-input plain" name="ownerName" required placeholder="María Pérez"></div>
               <div class="form-group full" style="margin:0"><label class="form-label">Correo del propietario</label><input class="form-input plain" name="ownerEmail" type="email" required placeholder="dueno@otrorestaurante.com"></div>

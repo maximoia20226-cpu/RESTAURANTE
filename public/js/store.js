@@ -319,6 +319,9 @@ class StoreService {
 
   isDemo() { return this.demo; }
   isPlatformAdmin() { return Boolean(this.state.isPlatformAdmin); }
+  canManageLocales() {
+    return this.isPlatformAdmin() || ['owner', 'admin'].includes(this.getRole());
+  }
   getUser() { return this.state.user; }
   getProfile() { return this.state.profile; }
   getRestaurant() { return this.state.restaurant; }
@@ -512,10 +515,8 @@ class StoreService {
     }
 
     const savedId = localStorage.getItem(RESTAURANT_KEY);
-    const chosen = isPlatformAdmin
-      ? (restaurants.find((r) => r.id === savedId) || restaurants[0] || null)
-      : (restaurants[0] || null);
-    if (chosen && !isPlatformAdmin) localStorage.setItem(RESTAURANT_KEY, chosen.id);
+    const chosen = restaurants.find((r) => r.id === savedId) || restaurants[0] || null;
+    if (chosen) localStorage.setItem(RESTAURANT_KEY, chosen.id);
     const membership = (memberships || []).find((m) => m.restaurant_id === chosen?.id);
 
     this.state.user = { id: user.id, email: user.email };
@@ -535,10 +536,12 @@ class StoreService {
   }
 
   async switchRestaurant(id) {
-    if (!this.state.isPlatformAdmin) throw new Error('Solo el superadministrador puede cambiar de local');
+    const target = this.state.restaurants.find((r) => r.id === id);
+    if (!target) return;
+    if (!this.state.isPlatformAdmin && !target.role) throw new Error('No tienes acceso a ese local');
     if (this.demo) {
-      const target = this.db.restaurants.find((r) => r.id === id);
-      if (!target) throw new Error('Local no encontrado');
+      const demoTarget = this.db.restaurants.find((r) => r.id === id);
+      if (!demoTarget) throw new Error('Local no encontrado');
       localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: this.state.user.id, restaurantId: id }));
       this.applyDemoSession(this.db.users.find((u) => u.id === this.state.user.id), id);
       emit('restaurant', { id });
@@ -1309,7 +1312,7 @@ class StoreService {
   }
 
   async createRestaurant(name, slug) {
-    if (!this.state.isPlatformAdmin) throw new Error('Solo el superadministrador puede crear locales');
+    if (!this.canManageLocales()) throw new Error('Solo un propietario o administrador puede crear locales');
     if (this.demo) {
       const id = uid();
       const newRestaurant = {
@@ -1349,7 +1352,7 @@ class StoreService {
   }
 
   async updatePlan(planId) {
-    if (!this.state.isPlatformAdmin) throw new Error('Solo el superadministrador puede cambiar el plan');
+    if (!this.canManageLocales()) throw new Error('Solo un propietario o administrador puede cambiar el plan');
     const restaurant = this.requireRestaurant();
     if (this.demo) {
       this.db.subscription.planId = planId;

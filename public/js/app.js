@@ -16,7 +16,7 @@ import reviewsPage from './pages/reviews.js';
 import inventoryPage from './pages/inventory.js';
 import purchasesPage from './pages/purchases.js';
 import reportsPage from './pages/reports.js';
-import usersPage from './pages/users.js?v=13';
+import usersPage from './pages/users.js?v=14';
 import paymentsPage from './pages/payments.js?v=1';
 
 const routes = {
@@ -47,6 +47,7 @@ const ctx = {
   refresh: () => renderRoute(currentPage, true),
   can: (...roles) => roles.includes(store.getRole()) || store.getRole() === 'owner',
   isPlatformAdmin: () => store.isPlatformAdmin(),
+  canManageLocales: () => store.canManageLocales(),
   isDemo: () => store.isDemo(),
   refreshBadges: updateBadges,
 };
@@ -106,12 +107,16 @@ function renderRestaurantSwitcher() {
   const current = store.getRestaurant();
   if (!current) { el.innerHTML = ''; return; }
 
-  if (!store.isPlatformAdmin()) {
+  if (!store.canManageLocales()) {
     el.innerHTML = `<div class="restaurant-current" title="${escapeHtml(current.name)}">${escapeHtml(current.name)}${store.isDemo() ? ' · demo' : ''}</div>`;
     return;
   }
 
   const list = restaurants.length ? restaurants : [current];
+  if (list.length < 2) {
+    el.innerHTML = `<div class="restaurant-current" title="${escapeHtml(current.name)}">${escapeHtml(current.name)}${store.isDemo() ? ' · demo' : ''}</div>`;
+    return;
+  }
   el.innerHTML = `<select id="restaurantSelect" aria-label="Seleccionar local">
     ${list.map((r) => `<option value="${escapeHtml(r.id)}" ${r.id === current?.id ? 'selected' : ''}>${escapeHtml(r.name)}${store.isDemo() ? ' · demo' : ''}</option>`).join('')}
   </select>`;
@@ -382,7 +387,7 @@ function bindShellEvents() {
           <span class="badge badge-blue" style="margin-top:8px">${roleLabel(store.getRole())}</span>
         </div>
         <div class="settings-row"><span class="label">Local</span><span class="value">${escapeHtml(restaurant.name || '—')}</span></div>
-        ${store.isPlatformAdmin() ? `
+        ${store.canManageLocales() ? `
           <div class="settings-row"><span class="label">Plan</span><span class="value">${escapeHtml((store.getSubscription()?.planId || restaurant.plan || 'pro').toUpperCase())}</span></div>
           <div class="settings-row"><span class="label">Modo</span><span class="value">${store.isDemo() ? 'Demostración' : 'Supabase'}</span></div>
         ` : ''}
