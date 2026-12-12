@@ -72,7 +72,7 @@ export default {
             <div class="table-card-number">${escapeHtml(t.name)}</div>
             <span class="badge ${statusClass(t.status)}">${statusLabel(t.status)}</span>
             <div class="text-muted" style="font-size:.72rem;margin-top:6px">
-              ${tOrders.length ? `${tOrders.length} pedido(s) · ${money(total, currency)}` : 'Sin pedidos abiertos'}
+              ${tOrders.length ? `${tOrders.length} ${tOrders.length === 1 ? 'pedido' : 'pedidos'} · ${money(total, currency)}` : 'Sin pedidos abiertos'}
             </div>
             ${last ? `<div class="table-qr-hint">${escapeHtml(last.customerName || 'Cliente')} · ${timeAgo(last.createdAt)}</div>` : ''}
             <div class="table-card-actions">
