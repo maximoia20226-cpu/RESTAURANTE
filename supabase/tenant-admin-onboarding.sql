@@ -1,3 +1,12 @@
+-- ⚠️ HISTÓRICO: no aplicar tal cual sobre una base que ya tiene
+-- platform-admin.sql. Este archivo restringe multi-local y plan al
+-- superadministrador, mientras que la versión vigente también los
+-- permite a propietarios/administradores de cada local.
+-- Orden correcto en una base nueva:
+--   1) schema.sql
+--   2) restore-multilocal-owner.sql
+--   3) platform-admin.sql
+
 -- Platform-level administration and isolated owner onboarding.
 create table if not exists public.platform_admin_emails (
   email text primary key,

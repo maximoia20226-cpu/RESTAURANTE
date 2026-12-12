@@ -3,6 +3,10 @@
 -- Ejecutar una vez en Supabase -> SQL Editor.
 -- No requiere la capa de superadministrador por email.
 -- Mantiene el aislamiento del personal (mesero/cajero/cocina).
+--
+-- ⚠️ Orden: ejecutar antes de platform-admin.sql. Si se reejecuta
+-- después, quita el atajo de superadministrador de estas funciones
+-- (is_member/has_role lo conservan, pero conviene no hacerlo).
 -- ============================================================
 
 -- 1) Crear locales: permitido a propietarios/administradores del local.
