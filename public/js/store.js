@@ -1273,6 +1273,27 @@ class StoreService {
     emit(); return data;
   }
 
+  async getPlatformAdmins() {
+    if (this.demo) return [];
+    const { data, error } = await this.sb.rpc('platform_admin_list');
+    if (error) throw error;
+    return Array.isArray(data) ? toCamel(data) : [];
+  }
+
+  async addPlatformAdmin(email) {
+    const { data, error } = await this.sb.rpc('platform_admin_add', { p_email: email });
+    if (error) throw error;
+    emit();
+    return data;
+  }
+
+  async removePlatformAdmin(email) {
+    const { data, error } = await this.sb.rpc('platform_admin_remove', { p_email: email });
+    if (error) throw error;
+    emit();
+    return data;
+  }
+
   async updateMembershipRole(id, role) {
     if (this.demo) {
       const m = this.db.memberships.find((x) => x.id === id); m.role = role; saveDemo(this.db); emit(); return m;

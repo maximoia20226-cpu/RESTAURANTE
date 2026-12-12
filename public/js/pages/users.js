@@ -27,6 +27,7 @@ export default {
       ? (plans.find((p) => p.id === (subscription?.planId || restaurant.plan)) || plans[1] || plans[0])
       : null;
     const me = store.getUser();
+    const platformAdmins = isSuperAdmin ? await store.getPlatformAdmins().catch(() => []) : [];
     const mobilePayment = restaurant.settings?.mobilePayment || {};
 
     const renderMembers = () => members.map((m) => `
@@ -71,6 +72,29 @@ export default {
         <button class="btn btn-primary mt-2" id="saveSettings" type="button">Guardar ajustes</button>
       </form>`;
 
+    const platformAdminsCard = isSuperAdmin ? `
+          <div class="settings-card mt-2">
+            <h3>Superadministradores</h3>
+            <p>Ven y administran todos los locales de la plataforma.</p>
+            <div id="platformAdminList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
+              ${platformAdmins.length ? platformAdmins.map((a) => `
+                <div class="settings-row" style="margin:0">
+                  <span class="value" style="text-align:left;overflow-wrap:anywhere">${escapeHtml(a.email)}</span>
+                  ${String(a.email).toLowerCase() === String(me?.email || '').toLowerCase()
+                    ? '<span class="mini-tag green">Tú</span>'
+                    : `<button class="btn btn-danger btn-sm" data-remove-platform-admin="${escapeHtml(a.email)}">×</button>`}
+                </div>`).join('') : '<p class="text-muted" style="font-size:.8rem;margin:0">No hay superadministradores registrados.</p>'}
+            </div>
+            <div class="form-group" style="margin:0">
+              <label class="form-label">Agregar superadministrador</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <input class="form-input plain" id="newPlatformAdminEmail" type="email" placeholder="correo@ejemplo.com" style="flex:1 1 180px">
+                <button class="btn btn-secondary" id="addPlatformAdminBtn">Agregar</button>
+              </div>
+              <div class="form-hint">El correo debe tener una cuenta registrada en la plataforma.</div>
+            </div>
+          </div>` : '';
+
     const manageColumn = canManage ? `
         <div>
           <div class="plan-box">
@@ -100,6 +124,7 @@ export default {
             <p>Crea otro restaurante y administra ambos desde la misma cuenta.</p>
             <button class="btn btn-secondary w-full" id="newRestaurantBtn">+ Crear nuevo local</button>
           </div>
+          ${platformAdminsCard}
         </div>` : '';
 
     container.innerHTML = `
@@ -182,6 +207,17 @@ export default {
     };
 
     container.onclick = async (e) => {
+      const removeAdmin = e.target.closest('[data-remove-platform-admin]');
+      if (removeAdmin) {
+        const email = removeAdmin.dataset.removePlatformAdmin;
+        const ok = await confirmDialog('Quitar superadministrador', `${email} dejará de administrar toda la plataforma. ¿Continuar?`, 'Quitar acceso', true);
+        if (!ok) return;
+        try { loading(true); await store.removePlatformAdmin(email); toast('Superadministrador removido', 'success'); ctx.refresh(); }
+        catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+        return;
+      }
+
       const remove = e.target.closest('[data-remove-member]');
       if (remove) {
         const ok = await confirmDialog('Quitar acceso', 'El usuario dejará de ver este local. ¿Continuar?', 'Quitar acceso', true);
@@ -226,6 +262,19 @@ export default {
         loading(true);
         await store.updatePlan(e.target.value);
         toast('Plan actualizado', 'success');
+        ctx.refresh();
+      } catch (err) { toast(err.message, 'error'); }
+      finally { loading(false); }
+    });
+
+    $('#addPlatformAdminBtn')?.addEventListener('click', async () => {
+      const input = $('#newPlatformAdminEmail');
+      const email = input.value.trim();
+      if (!email || !input.checkValidity()) { input.focus(); toast('Escribe un correo válido', 'error'); return; }
+      try {
+        loading(true);
+        await store.addPlatformAdmin(email);
+        toast('Superadministrador agregado', 'success');
         ctx.refresh();
       } catch (err) { toast(err.message, 'error'); }
       finally { loading(false); }

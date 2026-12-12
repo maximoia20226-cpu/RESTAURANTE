@@ -16,7 +16,7 @@ import reviewsPage from './pages/reviews.js';
 import inventoryPage from './pages/inventory.js';
 import purchasesPage from './pages/purchases.js';
 import reportsPage from './pages/reports.js';
-import usersPage from './pages/users.js?v=14';
+import usersPage from './pages/users.js?v=15';
 import paymentsPage from './pages/payments.js?v=1';
 
 const routes = {
@@ -385,6 +385,7 @@ function bindShellEvents() {
           <h3 style="color:#fff">${escapeHtml(profile.fullName || 'Usuario')}</h3>
           <p class="text-muted" style="font-size:.82rem">${escapeHtml(profile.email || '')}</p>
           <span class="badge badge-blue" style="margin-top:8px">${roleLabel(store.getRole())}</span>
+          ${store.isPlatformAdmin() ? '<span class="badge badge-green" style="margin-top:8px">Superadministrador</span>' : ''}
         </div>
         <div class="settings-row"><span class="label">Local</span><span class="value">${escapeHtml(restaurant.name || '—')}</span></div>
         ${store.canManageLocales() ? `
