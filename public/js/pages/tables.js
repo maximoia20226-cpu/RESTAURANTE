@@ -103,11 +103,22 @@ export default {
       `;
       const footer = `
         <button class="btn btn-secondary" data-modal-close>Cerrar</button>
+        ${table.status !== 'occupied' ? '<button class="btn btn-secondary" id="tableOpenBtn">Abrir mesa</button>' : ''}
         ${latest ? `<button class="btn btn-secondary" id="tableQrBtn">Ver QR</button>
                     ${ctx.can('owner', 'admin', 'cashier') ? `<button class="btn btn-success" id="tableCheckout">Cobrar ${money(latest.total, currency)}</button>` : ''}` : ''}
         <button class="btn btn-primary" id="tableNewOrder">${latest ? 'Nueva comanda' : 'Abrir comanda'}</button>
       `;
       const overlay = modal.open({ title: table.name, body, footer, size: 'md' });
+      overlay.querySelector('#tableOpenBtn')?.addEventListener('click', async () => {
+        try {
+          loading(true);
+          await store.openTable(table.id);
+          modal.close();
+          toast('Mesa abierta', 'success');
+          ctx.refresh();
+        } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+      });
       overlay.querySelector('#tableNewOrder')?.addEventListener('click', () => {
         modal.close();
         localStorage.setItem(`rp_pos_table_${restaurant.id}`, table.id);
@@ -131,7 +142,7 @@ export default {
         <div class="qr-wrap">
           <div class="qr-box" id="tableQrCanvas"></div>
           <div class="qr-copy">
-            <p class="text-muted" style="font-size:.82rem">El cliente escanea este código y pide desde su celular. El pedido entra directo a cocina y a esta mesa.</p>
+            <p class="text-muted" style="font-size:.82rem">El cliente escanea este código y pide desde su celular. El pedido llega al personal para confirmarlo antes de cocina.</p>
             <code id="qrUrl">${escapeHtml(url)}</code>
             <div class="flex gap-1" style="flex-wrap:wrap">
               <button class="btn btn-primary btn-sm" id="copyQrLink">Copiar enlace</button>

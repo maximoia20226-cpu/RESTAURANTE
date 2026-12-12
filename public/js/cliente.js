@@ -125,6 +125,8 @@ async function init() {
   const { slug, token, fromQr } = parseLocation();
   state.slug = slug;
   state.token = token;
+  let savedTracking = null;
+  try { savedTracking = JSON.parse(localStorage.getItem(trackKey()) || 'null'); } catch { /* sin memoria */ }
   let previousSaleClosed = false;
   try { previousSaleClosed = localStorage.getItem(CLOSED_SALE_KEY) === '1'; } catch { /* sin memoria */ }
   if (fromQr) {
@@ -140,7 +142,7 @@ async function init() {
   let activeOrder = null;
   try {
     if (token) {
-      const resolved = await store.resolveTable(slug, token);
+      const resolved = await store.resolveTable(slug, token, savedTracking?.publicToken || null);
       state.restaurant = resolved.restaurant;
       state.table = resolved.table;
       activeOrder = resolved.activeOrder || null;
@@ -675,7 +677,7 @@ async function submitOrder() {
     saveCart();
     modal.close();
     updateCartBar();
-    toast(`Pedido #${result.orderNumber} enviado a cocina`, 'success', 4200);
+    toast(`Pedido #${result.orderNumber} enviado · el mesero lo confirmará`, 'success', 4200);
     await showTracker();
   } catch (err) {
     console.error(err);

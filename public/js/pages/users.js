@@ -77,6 +77,13 @@ export default {
               <div class="form-group" style="margin:0"><label class="form-label">Titular de la cuenta</label><input class="form-input plain" name="mobilePaymentAccountHolder" data-mobile-payment value="${escapeHtml(mobilePayment.accountHolder || '')}" placeholder="Nombre del titular"></div>
             </div>
           </div>
+          <div class="form-group full" style="margin:12px 0 0;padding:14px;border:1px solid var(--border-subtle);border-radius:12px">
+            <label class="checkbox-line">
+              <input name="qrRequireOpenTable" type="checkbox" ${restaurant.settings?.qrRequireOpenTable ? 'checked' : ''}>
+              <span>Exigir que el mesero abra la mesa antes de pedidos QR</span>
+            </label>
+            <p class="form-hint" style="margin:6px 0 0">Recomendado. El cliente no podrá pedir hasta que el personal abra la mesa desde Mesas → Abrir mesa.</p>
+          </div>
         </div>
         <button class="btn btn-primary mt-2" id="saveSettings" type="button">Guardar ajustes</button>
       </form>`;
@@ -274,6 +281,7 @@ export default {
           logoUrl: data.logoUrl,
           settings: {
             ...(restaurant.settings || {}),
+            qrRequireOpenTable: Boolean(form.elements.qrRequireOpenTable?.checked),
             mobilePayment: {
               enabled: mobilePaymentEnabled,
               bank: data.mobilePaymentBank || '',

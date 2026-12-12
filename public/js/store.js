@@ -915,6 +915,33 @@ class StoreService {
     if (error) throw error; emit(); return toCamel(data);
   }
 
+  async confirmQrOrder(id) {
+    if (this.demo) return this.updateOrder(id, { status: 'confirmed' });
+    const { data, error } = await this.sb.rpc('confirm_qr_order', { p_order_id: id });
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async rejectQrOrder(id) {
+    if (this.demo) return this.updateOrder(id, { status: 'cancelled', kitchenStatus: 'served' });
+    const { data, error } = await this.sb.rpc('reject_qr_order', { p_order_id: id });
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
+  async openTable(id) {
+    if (this.demo) {
+      const table = this.db.tables.find((t) => t.id === id);
+      if (table) {
+        table.status = 'occupied';
+        table.occupiedSince = table.occupiedSince || nowIso();
+        saveDemo(this.db);
+        emit('table', { table });
+      }
+      return { sessionId: null };
+    }
+    const { data, error } = await this.sb.rpc('open_table', { p_table_id: id });
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
   async applyOrderAdjustments(orderId, { tip = 0, discount = 0 } = {}) {
     if (this.demo) {
       const order = this.db.orders.find((o) => o.id === orderId);
@@ -1461,33 +1488,28 @@ class StoreService {
   /* ==========================================================
      CARTA PÚBLICA / CLIENTE
      ========================================================== */
-  async resolveTable(slug, token) {
+  async resolveTable(slug, token, publicToken = null) {
     if (this.demo) {
       const restaurant = demoRestaurantBySlug(this.db, slug);
       if (!restaurant) throw new Error('Restaurante no encontrado');
       const table = this.db.tables.find((t) => t.qrToken === token && t.restaurantId === restaurant.id && t.active);
       if (!table) throw new Error('Código QR inválido');
       const now = Date.now();
-      const activeOrder = this.db.orders
+      const activeOrder = publicToken ? this.db.orders
         .filter((order) => {
-          if (order.tableId !== table.id) return false;
+          if (order.tableId !== table.id || order.publicToken !== publicToken) return false;
           if (!['completed', 'cancelled'].includes(order.status)) return true;
           const paidAt = Date.parse(order.paidAt || '');
           return order.paymentStatus === 'paid' && Number.isFinite(paidAt) && now >= paidAt && now - paidAt < 15000;
         })
-        .sort((a, b) => {
-          const activeOrderPriority = Number(['completed', 'cancelled'].includes(a.status))
-            - Number(['completed', 'cancelled'].includes(b.status));
-          const currentOrderPriority = Number(b.id === table.currentOrderId) - Number(a.id === table.currentOrderId);
-          return activeOrderPriority || currentOrderPriority || new Date(b.createdAt) - new Date(a.createdAt);
-        })[0];
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0] : null;
       return {
         restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, currency: restaurant.currency, logoUrl: restaurant.logoUrl, taxRate: restaurant.taxRate, serviceCharge: restaurant.serviceCharge },
         table,
         activeOrder: activeOrder ? { id: activeOrder.id, publicToken: activeOrder.publicToken } : null,
       };
     }
-    const { data, error } = await this.sb.rpc('resolve_table', { p_slug: slug, p_token: token });
+    const { data, error } = await this.sb.rpc('resolve_table', { p_slug: slug, p_token: token, p_public_token: publicToken });
     if (error) throw error;
     return toCamel(data);
   }
