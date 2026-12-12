@@ -280,4 +280,66 @@ grant execute on function public.platform_admin_list() to authenticated;
 grant execute on function public.platform_admin_add(text) to authenticated;
 grant execute on function public.platform_admin_remove(text) to authenticated;
 
+-- 11) Eliminación de locales (solo superadministrador).
+--     Borra en cascada carta, mesas, pedidos, equipo y suscripción.
+drop policy if exists "restaurants_delete_platform_admin" on public.restaurants;
+create policy "restaurants_delete_platform_admin" on public.restaurants
+for delete using (public.is_platform_admin());
+
+-- Permite el borrado en cascada de membresías durante la eliminación
+-- de un local, sin abrir la puerta a borrar al último propietario.
+create or replace function public.protect_membership_delete()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if coalesce(auth.role(), '') = 'service_role' then return old; end if;
+  if coalesce(current_setting('app.deleting_restaurant', true), '') = old.restaurant_id::text then
+    return old;
+  end if;
+  if old.role = 'owner' then
+    if not exists (
+      select 1 from public.memberships m
+      where m.restaurant_id = old.restaurant_id and m.role = 'owner' and m.active = true and m.id <> old.id
+    ) then raise exception 'Debe quedar al menos un propietario activo'; end if;
+  end if;
+  return old;
+end;
+$$;
+
+create or replace function public.delete_restaurant(p_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_name text;
+  v_total int;
+begin
+  if not public.is_platform_admin() then
+    raise exception 'Solo el superadministrador puede eliminar locales';
+  end if;
+  if not public.check_rate_limit('delete_restaurant:' || auth.uid()::text, 10, 3600) then
+    raise exception 'Demasiadas solicitudes. Intenta más tarde.';
+  end if;
+  select name into v_name from public.restaurants where id = p_id;
+  if v_name is null then raise exception 'El local no existe'; end if;
+  select count(*) into v_total from public.restaurants;
+  if v_total <= 1 then
+    raise exception 'No puedes eliminar el último local de la plataforma';
+  end if;
+
+  perform set_config('app.deleting_restaurant', p_id::text, true);
+  delete from public.restaurants where id = p_id;
+  perform set_config('app.deleting_restaurant', '', true);
+
+  perform public.log_security_event(
+    'restaurant_deleted', null, auth.uid(),
+    jsonb_build_object('restaurant_id', p_id, 'name', v_name)
+  );
+  return jsonb_build_object('id', p_id, 'name', v_name);
+end;
+$$;
+
+grant execute on function public.delete_restaurant(uuid) to authenticated;
+
 notify pgrst, 'reload schema';

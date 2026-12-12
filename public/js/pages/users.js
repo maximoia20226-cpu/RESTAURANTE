@@ -95,6 +95,17 @@ export default {
             </div>
           </div>` : '';
 
+    const dangerCard = isSuperAdmin ? `
+          <div class="settings-card mt-2" style="border-color:rgba(239,68,68,.42)">
+            <h3 style="color:#f87171">Zona peligrosa</h3>
+            <p>Elimina este local con su carta, mesas, pedidos, equipo y suscripción. No se puede deshacer.</p>
+            <div class="settings-row" style="margin:0">
+              <span class="label">${escapeHtml(restaurant.name)}</span>
+              <button class="btn btn-danger btn-sm" id="deleteRestaurantBtn" ${store.getRestaurants().length <= 1 ? 'disabled title="Necesitas al menos otro local"' : ''}>Eliminar local</button>
+            </div>
+            ${store.getRestaurants().length <= 1 ? '<div class="form-hint">Crea otro local antes de eliminar este.</div>' : ''}
+          </div>` : '';
+
     const manageColumn = canManage ? `
         <div>
           <div class="plan-box">
@@ -125,6 +136,7 @@ export default {
             <button class="btn btn-secondary w-full" id="newRestaurantBtn">+ Crear nuevo local</button>
           </div>
           ${platformAdminsCard}
+          ${dangerCard}
         </div>` : '';
 
     container.innerHTML = `
@@ -342,6 +354,32 @@ export default {
             toast(err.message, 'error');
           }
         } finally { loading(false); }
+      });
+    });
+
+    $('#deleteRestaurantBtn')?.addEventListener('click', () => {
+      const name = restaurant.name;
+      modal.open({
+        title: 'Eliminar local',
+        size: 'sm',
+        body: `<p class="confirm-text">Se eliminarán <strong>${escapeHtml(name)}</strong>, su carta, mesas, pedidos, equipo y suscripción. Esta acción no se puede deshacer.</p>
+          <div class="form-group" style="margin-top:12px">
+            <label class="form-label">Escribe el nombre exacto para confirmar</label>
+            <input class="form-input plain" id="deleteRestaurantConfirm" autocomplete="off" placeholder="${escapeHtml(name)}">
+          </div>`,
+        footer: `<button class="btn btn-secondary" data-modal-close>Cancelar</button><button class="btn btn-danger" id="confirmDeleteRestaurant">Eliminar definitivamente</button>`,
+      });
+      $('#confirmDeleteRestaurant').addEventListener('click', async () => {
+        const typed = $('#deleteRestaurantConfirm').value.trim();
+        if (typed !== name) { toast('El nombre no coincide', 'error'); return; }
+        try {
+          loading(true);
+          await store.deleteRestaurant(restaurant.id);
+          modal.close();
+          toast(`Local "${name}" eliminado`, 'success');
+          ctx.navigate('dashboard');
+        } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
       });
     });
 

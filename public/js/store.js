@@ -1365,6 +1365,20 @@ class StoreService {
     emit('restaurant', { id: created.id }); return created;
   }
 
+  async deleteRestaurant(id) {
+    if (!this.isPlatformAdmin()) throw new Error('Solo el superadministrador puede eliminar locales');
+    if (this.demo) throw new Error('No disponible en modo demostración');
+    const { error } = await this.sb.rpc('delete_restaurant', { p_id: id });
+    if (error) throw error;
+    const wasCurrent = this.state.restaurant?.id === id;
+    this.state.restaurants = (this.state.restaurants || []).filter((r) => r.id !== id);
+    if (wasCurrent) {
+      const next = this.state.restaurants[0];
+      if (next) await this.switchRestaurant(next.id);
+    }
+    emit('restaurant', { id });
+  }
+
   async getPlans() {
     if (this.demo) return this.db.plans;
     const { data, error } = await this.sb.from('plans').select('*').eq('active', true).order('price_monthly');
