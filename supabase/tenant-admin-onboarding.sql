@@ -6,6 +6,7 @@
 --   1) schema.sql
 --   2) restore-multilocal-owner.sql
 --   3) platform-admin.sql
+--   4) plan-limits.sql
 
 -- Platform-level administration and isolated owner onboarding.
 create table if not exists public.platform_admin_emails (
