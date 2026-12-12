@@ -310,6 +310,36 @@ end;
 $$;
 grant execute on function public.open_table(uuid) to authenticated;
 
+-- Cierra una mesa abierta por el personal cuando ya no tiene pedidos abiertos.
+create or replace function public.close_table(p_table_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_table public.restaurant_tables;
+begin
+  select * into v_table from public.restaurant_tables where id = p_table_id;
+  if not found then raise exception 'Mesa no encontrada'; end if;
+  if not public.is_member(v_table.restaurant_id) then raise exception 'No autorizado'; end if;
+  if exists (
+    select 1 from public.orders o
+    where o.table_id = p_table_id and o.status not in ('completed','cancelled')
+  ) then
+    raise exception 'La mesa tiene pedidos abiertos. Cóbralos o cancélalos primero.';
+  end if;
+
+  update public.table_sessions
+  set status = 'closed', closed_at = coalesce(closed_at, now())
+  where table_id = p_table_id and status = 'open';
+  update public.restaurant_tables
+  set status = 'available', current_order_id = null, occupied_since = null
+  where id = p_table_id;
+
+  perform public.log_security_event('table_closed', v_table.restaurant_id, auth.uid(),
+    jsonb_build_object('table_id', p_table_id));
+  return jsonb_build_object('table_id', p_table_id, 'status', 'available');
+end;
+$$;
+grant execute on function public.close_table(uuid) to authenticated;
+
 -- 3) Llamados: bloqueo y límite más estricto, con IP real.
 create or replace function public.call_waiter(p_slug text, p_table_token uuid, p_reason text default 'Asistencia')
 returns uuid language plpgsql security definer set search_path = public as $$

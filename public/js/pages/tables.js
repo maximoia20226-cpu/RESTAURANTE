@@ -104,6 +104,7 @@ export default {
       const footer = `
         <button class="btn btn-secondary" data-modal-close>Cerrar</button>
         ${table.status !== 'occupied' ? '<button class="btn btn-secondary" id="tableOpenBtn">Abrir mesa</button>' : ''}
+        ${table.status === 'occupied' && !tOrders.length ? '<button class="btn btn-secondary" id="tableCloseBtn">Cerrar mesa</button>' : ''}
         ${latest ? `<button class="btn btn-secondary" id="tableQrBtn">Ver QR</button>
                     ${ctx.can('owner', 'admin', 'cashier') ? `<button class="btn btn-success" id="tableCheckout">Cobrar ${money(latest.total, currency)}</button>` : ''}` : ''}
         <button class="btn btn-primary" id="tableNewOrder">${latest ? 'Nueva comanda' : 'Abrir comanda'}</button>
@@ -115,6 +116,16 @@ export default {
           await store.openTable(table.id);
           modal.close();
           toast('Mesa abierta', 'success');
+          ctx.refresh();
+        } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+      });
+      overlay.querySelector('#tableCloseBtn')?.addEventListener('click', async () => {
+        try {
+          loading(true);
+          await store.closeTable(table.id);
+          modal.close();
+          toast('Mesa cerrada', 'success');
           ctx.refresh();
         } catch (err) { toast(err.message, 'error'); }
         finally { loading(false); }

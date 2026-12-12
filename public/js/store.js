@@ -942,6 +942,22 @@ class StoreService {
     if (error) throw error; emit(); return toCamel(data);
   }
 
+  async closeTable(id) {
+    if (this.demo) {
+      const table = this.db.tables.find((t) => t.id === id);
+      if (table) {
+        table.status = 'available';
+        table.currentOrderId = null;
+        table.occupiedSince = null;
+        saveDemo(this.db);
+        emit('table', { table });
+      }
+      return { tableId: id, status: 'available' };
+    }
+    const { data, error } = await this.sb.rpc('close_table', { p_table_id: id });
+    if (error) throw error; emit(); return toCamel(data);
+  }
+
   async applyOrderAdjustments(orderId, { tip = 0, discount = 0 } = {}) {
     if (this.demo) {
       const order = this.db.orders.find((o) => o.id === orderId);
