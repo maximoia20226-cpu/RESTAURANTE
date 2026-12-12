@@ -102,7 +102,19 @@ Deno.serve(async (req) => {
       return json(req, { error: 'Solo el propietario puede crear administradores/propietarios' }, 403);
     }
 
+    // Comprueba el límite del plan ANTES de crear la cuenta, para no dejar
+    // usuarios de autenticación sin local si el plan ya está lleno.
+    const planStatus = await restPost<{ maxUsers: number | null; users: number; canAdd: boolean }>(
+      'rpc/plan_add_user_status', { p_restaurant_id: restaurantId }, 'return=representation',
+    ).catch(() => null);
+    if (planStatus && planStatus.canAdd === false) {
+      return json(req, {
+        error: `El plan de este local permite hasta ${planStatus.maxUsers} usuarios activos. Mejora el plan para agregar más.`,
+      }, 403);
+    }
+
     let user: { id: string } | null = null;
+    let createdAuthUser = false;
     const createRes = await fetch(`${env('SUPABASE_URL')}/auth/v1/admin/users`, {
       method: 'POST',
       headers: {
@@ -120,6 +132,7 @@ Deno.serve(async (req) => {
 
     if (createRes.ok) {
       user = await createRes.json();
+      createdAuthUser = true;
     } else {
       const err = await createRes.text();
       if (err.toLowerCase().includes('already') || err.toLowerCase().includes('registered')) {
@@ -147,12 +160,27 @@ Deno.serve(async (req) => {
       full_name: fullName || email.split('@')[0],
     }, 'resolution=merge-duplicates,return=representation');
 
-    await restPost('memberships?on_conflict=restaurant_id,user_id', {
-      restaurant_id: restaurantId,
-      user_id: user.id,
-      role,
-      active: true,
-    }, 'resolution=merge-duplicates,return=representation');
+    try {
+      await restPost('memberships?on_conflict=restaurant_id,user_id', {
+        restaurant_id: restaurantId,
+        user_id: user.id,
+        role,
+        active: true,
+      }, 'resolution=merge-duplicates,return=representation');
+    } catch (membershipError) {
+      // Si la cuenta se acaba de crear y no se pudo vincular al local,
+      // se elimina para no dejar un usuario huérfano.
+      if (createdAuthUser && user) {
+        await fetch(`${env('SUPABASE_URL')}/auth/v1/admin/users/${user.id}`, {
+          method: 'DELETE',
+          headers: {
+            apikey: env('SUPABASE_SERVICE_ROLE_KEY'),
+            Authorization: `Bearer ${env('SUPABASE_SERVICE_ROLE_KEY')}`,
+          },
+        }).catch(() => {});
+      }
+      throw membershipError;
+    }
 
     await logSecurityEvent('admin_created_user', restaurantId, caller.id, { created_user_id: user.id, role });
 

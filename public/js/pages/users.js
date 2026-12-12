@@ -17,10 +17,11 @@ export default {
     const restaurant = store.getRestaurant();
     const isSuperAdmin = store.isPlatformAdmin();
     const canManage = isSuperAdmin || ['owner', 'admin'].includes(store.getRole());
-    const [members, plans, tables] = await Promise.all([
+    const [members, plans, tables, planUsage] = await Promise.all([
       store.getMemberships(),
       canManage ? store.getPlans() : Promise.resolve([]),
       store.getTables(),
+      canManage ? store.getPlanUsage().catch(() => null) : Promise.resolve(null),
     ]);
     const subscription = canManage ? store.getSubscription() : null;
     const currentPlan = canManage
@@ -29,6 +30,9 @@ export default {
     const me = store.getUser();
     const platformAdmins = isSuperAdmin ? await store.getPlatformAdmins().catch(() => []) : [];
     const mobilePayment = restaurant.settings?.mobilePayment || {};
+    const limitHint = planUsage && (!planUsage.canAddUser || !planUsage.canAddLocale)
+      ? `Tu plan ${planUsage.planName} ya alcanzó el límite de ${!planUsage.canAddUser && !planUsage.canAddLocale ? 'usuarios y locales' : (!planUsage.canAddUser ? 'usuarios' : 'locales')}. Cambia a un plan superior para ampliar.`
+      : '';
 
     const renderMembers = () => members.map((m) => `
       <div class="member-row">
@@ -115,6 +119,11 @@ export default {
             </div>
             <div class="plan-price">${money(currentPlan?.priceMonthly || 0, 'USD')}<span style="font-size:.8rem;color:var(--text-muted);font-weight:400">/mes</span></div>
             <div class="plan-features">${(currentPlan?.features || []).map((f) => `<span>✓ ${escapeHtml(f)}</span>`).join('')}</div>
+            ${planUsage ? `
+              <div class="settings-row" style="margin:10px 0 0"><span class="label">Usuarios</span><span class="value">${planUsage.users} / ${planUsage.maxUsers ?? '∞'}</span></div>
+              <div class="settings-row" style="margin:0"><span class="label">Locales</span><span class="value">${planUsage.locales} / ${planUsage.maxLocales ?? '∞'}</span></div>
+              ${limitHint ? `<div class="form-hint" style="margin-top:8px">${escapeHtml(limitHint)}</div>` : ''}
+            ` : ''}
             <div class="form-group mt-2" style="margin-bottom:0">
               <label class="form-label">Cambiar plan</label>
               <select class="form-select" id="planSelect">${plans.map((p) => `<option value="${p.id}" ${p.id === currentPlan?.id ? 'selected' : ''}>${escapeHtml(p.name)} · ${money(p.priceMonthly, 'USD')}/mes</option>`).join('')}</select>
@@ -133,7 +142,9 @@ export default {
           <div class="settings-card mt-2">
             <h3>Multi-local</h3>
             <p>Crea otro restaurante y administra ambos desde la misma cuenta.</p>
-            <button class="btn btn-secondary w-full" id="newRestaurantBtn">+ Crear nuevo local</button>
+            ${planUsage ? `<div class="settings-row" style="margin:0 0 10px"><span class="label">Locales usados</span><span class="value">${planUsage.locales} / ${planUsage.maxLocales ?? '∞'}</span></div>` : ''}
+            <button class="btn btn-secondary w-full" id="newRestaurantBtn" ${planUsage && !planUsage.canAddLocale ? 'disabled' : ''}>+ Crear nuevo local</button>
+            ${planUsage && !planUsage.canAddLocale ? `<div class="form-hint">Tu plan ${escapeHtml(planUsage.planName)} permite ${planUsage.maxLocales} ${planUsage.maxLocales === 1 ? 'local' : 'locales'}. Cambia de plan para crear más.</div>` : ''}
           </div>
           ${platformAdminsCard}
           ${dangerCard}
@@ -147,9 +158,10 @@ export default {
         <div>
           <div class="data-table-card">
             <div style="padding:18px 20px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between">
-              <div><h3 style="color:#fff;font-size:1.05rem">Equipo del local</h3><p class="text-muted" style="font-size:.76rem">${members.length} ${members.length === 1 ? 'usuario' : 'usuarios'} con acceso</p></div>
-              <button class="btn btn-primary btn-sm" id="inviteBtn">+ Invitar usuario</button>
+              <div><h3 style="color:#fff;font-size:1.05rem">Equipo del local</h3><p class="text-muted" style="font-size:.76rem">${members.length} ${members.length === 1 ? 'usuario' : 'usuarios'} con acceso${planUsage ? ` · plan ${escapeHtml(planUsage.planName)}: ${planUsage.users}/${planUsage.maxUsers ?? '∞'}` : ''}</p></div>
+              <button class="btn btn-primary btn-sm" id="inviteBtn" ${planUsage && !planUsage.canAddUser ? 'disabled' : ''}>+ Invitar usuario</button>
             </div>
+            ${planUsage && !planUsage.canAddUser ? `<div class="form-hint" style="padding:0 20px 14px;margin:0">Tu plan ${escapeHtml(planUsage.planName)} permite hasta ${planUsage.maxUsers} usuarios. Cambia de plan para agregar más.</div>` : ''}
             <div style="padding:0 20px">${renderMembers()}</div>
           </div>
 
@@ -270,12 +282,17 @@ export default {
     });
 
     $('#planSelect')?.addEventListener('change', async (e) => {
+      const select = e.target;
+      const previous = currentPlan?.id || restaurant.plan;
       try {
         loading(true);
-        await store.updatePlan(e.target.value);
+        await store.updatePlan(select.value);
         toast('Plan actualizado', 'success');
         ctx.refresh();
-      } catch (err) { toast(err.message, 'error'); }
+      } catch (err) {
+        toast(err.message, 'error', 7000);
+        if (select && previous) select.value = previous;
+      }
       finally { loading(false); }
     });
 

@@ -16,7 +16,7 @@ import reviewsPage from './pages/reviews.js';
 import inventoryPage from './pages/inventory.js';
 import purchasesPage from './pages/purchases.js';
 import reportsPage from './pages/reports.js';
-import usersPage from './pages/users.js?v=16';
+import usersPage from './pages/users.js?v=17';
 import paymentsPage from './pages/payments.js?v=1';
 
 const routes = {

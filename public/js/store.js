@@ -217,9 +217,9 @@ function createDemoData() {
     profiles,
     memberships,
     plans: [
-      { id: 'free', name: 'Free', priceMonthly: 0, commissionRate: 3, features: ['1 local', 'Carta QR', 'Pedidos', 'Cocina'] },
-      { id: 'pro', name: 'Pro', priceMonthly: 49, commissionRate: 1.5, features: ['3 locales', 'Carta 4D', 'Pagos divididos', 'Reseñas', 'Reportes'] },
-      { id: 'business', name: 'Business', priceMonthly: 149, commissionRate: 0.5, features: ['Locales ilimitados', 'SaaS multi-local', 'API', 'Soporte prioritario'] },
+      { id: 'free', name: 'Free', priceMonthly: 0, commissionRate: 3, maxLocales: 1, maxUsers: 3, features: ['1 local', '3 usuarios', 'Carta QR', 'Pedidos', 'Cocina'] },
+      { id: 'pro', name: 'Pro', priceMonthly: 49, commissionRate: 1.5, maxLocales: 3, maxUsers: 15, features: ['3 locales', '15 usuarios', 'Carta 4D', 'Pagos divididos', 'Reseñas', 'Reportes'] },
+      { id: 'business', name: 'Business', priceMonthly: 149, commissionRate: 0.5, maxLocales: null, maxUsers: null, features: ['Locales ilimitados', 'Usuarios ilimitados', 'SaaS multi-local', 'API', 'Soporte prioritario'] },
     ],
     subscription: { restaurantId, planId: 'pro', status: 'active', currentPeriodEnd: new Date(Date.now() + 2592000000).toISOString() },
     movements: [],
@@ -1244,6 +1244,12 @@ class StoreService {
       ? (this.state.restaurants.find((r) => r.id === restaurantId) || { id: restaurantId })
       : this.requireRestaurant();
     if (this.demo) {
+      if (!this.isPlatformAdmin()) {
+        const usage = await this.getPlanUsage();
+        if (!usage.canAddUser) {
+          throw new Error(`El plan ${usage.planName} permite hasta ${usage.maxUsers} usuarios. Mejora el plan para agregar más.`);
+        }
+      }
       const existing = this.db.users.find((u) => u.email.toLowerCase() === email.toLowerCase());
       if (existing) {
         const hasOther = this.db.memberships.some((m) => m.userId === existing.id && m.active && m.restaurantId !== restaurant.id);
@@ -1334,6 +1340,12 @@ class StoreService {
 
   async createRestaurant(name, slug) {
     if (!this.canManageLocales()) throw new Error('Solo un propietario o administrador puede crear locales');
+    if (!this.isPlatformAdmin()) {
+      const usage = await this.getPlanUsage();
+      if (!usage.canAddLocale) {
+        throw new Error(`Tu plan ${usage.planName} permite ${usage.maxLocales} ${usage.maxLocales === 1 ? 'local' : 'locales'}. Mejora el plan para crear otro.`);
+      }
+    }
     if (this.demo) {
       const id = uid();
       const newRestaurant = {
@@ -1386,10 +1398,40 @@ class StoreService {
     return data.map(toCamel);
   }
 
+  async getPlanUsage() {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      const planId = this.db.subscription?.planId || restaurant.plan || 'pro';
+      const plan = this.db.plans.find((p) => p.id === planId) || {};
+      const users = this.db.memberships.filter((m) => m.restaurantId === restaurant.id && m.active !== false).length;
+      const locales = (this.state.restaurants || []).length || 1;
+      const admin = this.isPlatformAdmin();
+      const maxUsers = plan.maxUsers ?? null;
+      const maxLocales = plan.maxLocales ?? null;
+      return {
+        planId, planName: plan.name || planId, maxUsers, maxLocales, users, locales,
+        canAddUser: admin || maxUsers == null || users < maxUsers,
+        canAddLocale: admin || maxLocales == null || locales < maxLocales,
+      };
+    }
+    const { data, error } = await this.sb.rpc('plan_usage', { p_restaurant_id: restaurant.id });
+    if (error) throw error;
+    return toCamel(data);
+  }
+
   async updatePlan(planId) {
     if (!this.canManageLocales()) throw new Error('Solo un propietario o administrador puede cambiar el plan');
     const restaurant = this.requireRestaurant();
     if (this.demo) {
+      const target = this.db.plans.find((p) => p.id === planId);
+      const activeUsers = this.db.memberships.filter((m) => m.restaurantId === restaurant.id && m.active !== false).length;
+      if (target?.maxUsers != null && activeUsers > target.maxUsers) {
+        throw new Error(`El plan ${target.name} permite hasta ${target.maxUsers} usuarios y este local tiene ${activeUsers}. Quita usuarios antes de cambiar de plan.`);
+      }
+      const locales = (this.state.restaurants || []).length;
+      if (!this.isPlatformAdmin() && target?.maxLocales != null && locales > target.maxLocales) {
+        throw new Error(`El plan ${target.name} permite hasta ${target.maxLocales} locales y esta cuenta administra ${locales}. Elimina locales antes de cambiar de plan.`);
+      }
       this.db.subscription.planId = planId;
       this.db.restaurant.plan = planId;
       this.state.subscription = { ...this.db.subscription };
