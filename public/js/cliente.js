@@ -47,7 +47,12 @@ const paymentConfirmedAtKey = (orderId) => `${PAYMENT_CONFIRMED_AT_PREFIX}${orde
 const isDemo = () => store.isDemo();
 const hasTable = () => Boolean(state.table && state.token);
 
-const FALLBACK_IMG = '/public/img/logo.svg';
+const FALLBACK_IMG = '/public/img/logo-icon.svg';
+const DEFAULT_LOGO = '/public/img/logo.svg';
+function defaultLogo(url) {
+  const value = String(url || '').trim();
+  return !value || value.endsWith(DEFAULT_LOGO) ? FALLBACK_IMG : value;
+}
 function assetUrl(url, fallback = FALLBACK_IMG) {
   if (!url) return fallback;
   const value = String(url).trim();
@@ -296,7 +301,7 @@ function renderShell() {
   const restaurant = state.restaurant || {};
   const logo = $('#clientLogo');
   if (logo) {
-    logo.src = assetUrl(restaurant.logoUrl);
+    logo.src = defaultLogo(assetUrl(restaurant.logoUrl));
     logo.onerror = () => { logo.src = FALLBACK_IMG; };
   }
   $('#clientRestaurantName').textContent = restaurant.name || CONFIG.brand;
