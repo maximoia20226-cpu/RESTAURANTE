@@ -17,12 +17,17 @@ export default {
     const restaurant = store.getRestaurant();
     const isSuperAdmin = store.isPlatformAdmin();
     const canManage = isSuperAdmin || ['owner', 'admin'].includes(store.getRole());
-    const [members, plans, tables, planUsage] = await Promise.all([
+    const canChangePlan = isSuperAdmin || store.isDemo();
+    const [members, plans, tables, planUsage, memberAdminIds] = await Promise.all([
       store.getMemberships(),
       canManage ? store.getPlans() : Promise.resolve([]),
       store.getTables(),
       canManage ? store.getPlanUsage().catch(() => null) : Promise.resolve(null),
+      store.getPlatformAdminMemberIds().catch(() => []),
     ]);
+    // El superadministrador tiene acceso global y no forma parte del equipo del local.
+    const teamMembers = members.filter((m) => !memberAdminIds.includes(m.userId));
+    const hiddenAdmins = members.length - teamMembers.length;
     const subscription = canManage ? store.getSubscription() : null;
     const currentPlan = canManage
       ? (plans.find((p) => p.id === (subscription?.planId || restaurant.plan)) || plans[1] || plans[0])
@@ -31,10 +36,10 @@ export default {
     const platformAdmins = isSuperAdmin ? await store.getPlatformAdmins().catch(() => []) : [];
     const mobilePayment = restaurant.settings?.mobilePayment || {};
     const limitHint = planUsage && (!planUsage.canAddUser || !planUsage.canAddLocale)
-      ? `Tu plan ${planUsage.planName} ya alcanzó el límite de ${!planUsage.canAddUser && !planUsage.canAddLocale ? 'usuarios y locales' : (!planUsage.canAddUser ? 'usuarios' : 'locales')}. Cambia a un plan superior para ampliar.`
+      ? `Tu plan ${planUsage.planName} ya alcanzó el límite de ${!planUsage.canAddUser && !planUsage.canAddLocale ? 'usuarios y locales' : (!planUsage.canAddUser ? 'usuarios' : 'locales')}. ${canChangePlan ? 'Cambia a un plan superior para ampliar.' : 'Pide al administrador de la plataforma que amplíe el plan.'}`
       : '';
 
-    const renderMembers = () => members.map((m) => `
+    const renderMembers = () => teamMembers.map((m) => `
       <div class="member-row">
         <div class="member-avatar">${initials(m.profile?.fullName || m.profile?.email || '')}</div>
         <div class="member-info">
@@ -124,10 +129,12 @@ export default {
               <div class="settings-row" style="margin:0"><span class="label">Locales</span><span class="value">${planUsage.locales} / ${planUsage.maxLocales ?? '∞'}</span></div>
               ${limitHint ? `<div class="form-hint" style="margin-top:8px">${escapeHtml(limitHint)}</div>` : ''}
             ` : ''}
+            ${canChangePlan ? `
             <div class="form-group mt-2" style="margin-bottom:0">
               <label class="form-label">Cambiar plan</label>
               <select class="form-select" id="planSelect">${plans.map((p) => `<option value="${p.id}" ${p.id === currentPlan?.id ? 'selected' : ''}>${escapeHtml(p.name)} · ${money(p.priceMonthly, 'USD')}/mes</option>`).join('')}</select>
-            </div>
+            </div>` : `
+            <div class="form-hint" style="margin-top:10px">Solo el administrador de la plataforma puede cambiar el plan.</div>`}
           </div>
 
           <div class="settings-card mt-2">
@@ -144,7 +151,7 @@ export default {
             <p>Crea otro restaurante y administra ambos desde la misma cuenta.</p>
             ${planUsage ? `<div class="settings-row" style="margin:0 0 10px"><span class="label">Locales usados</span><span class="value">${planUsage.locales} / ${planUsage.maxLocales ?? '∞'}</span></div>` : ''}
             <button class="btn btn-secondary w-full" id="newRestaurantBtn" ${planUsage && !planUsage.canAddLocale ? 'disabled' : ''}>+ Crear nuevo local</button>
-            ${planUsage && !planUsage.canAddLocale ? `<div class="form-hint">Tu plan ${escapeHtml(planUsage.planName)} permite ${planUsage.maxLocales} ${planUsage.maxLocales === 1 ? 'local' : 'locales'}. Cambia de plan para crear más.</div>` : ''}
+            ${planUsage && !planUsage.canAddLocale ? `<div class="form-hint">Tu plan ${escapeHtml(planUsage.planName)} permite ${planUsage.maxLocales} ${planUsage.maxLocales === 1 ? 'local' : 'locales'}. ${canChangePlan ? 'Cambia de plan para crear más.' : 'Pide al administrador de la plataforma que amplíe el plan.'}</div>` : ''}
           </div>
           ${platformAdminsCard}
           ${dangerCard}
@@ -158,9 +165,10 @@ export default {
         <div>
           <div class="data-table-card">
             <div style="padding:18px 20px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between">
-              <div><h3 style="color:#fff;font-size:1.05rem">Equipo del local</h3><p class="text-muted" style="font-size:.76rem">${members.length} ${members.length === 1 ? 'usuario' : 'usuarios'} con acceso${planUsage ? ` · plan ${escapeHtml(planUsage.planName)}: ${planUsage.users}/${planUsage.maxUsers ?? '∞'}` : ''}</p></div>
+              <div><h3 style="color:#fff;font-size:1.05rem">Equipo del local</h3><p class="text-muted" style="font-size:.76rem">${teamMembers.length} ${teamMembers.length === 1 ? 'usuario' : 'usuarios'} con acceso${planUsage ? ` · plan ${escapeHtml(planUsage.planName)}: ${planUsage.users}/${planUsage.maxUsers ?? '∞'}` : ''}</p></div>
               <button class="btn btn-primary btn-sm" id="inviteBtn" ${planUsage && !planUsage.canAddUser ? 'disabled' : ''}>+ Invitar usuario</button>
             </div>
+            ${hiddenAdmins ? '<div class="form-hint" style="padding:0 20px 10px;margin:0">El superadministrador tiene acceso global y no ocupa un lugar en el equipo.</div>' : ''}
             ${planUsage && !planUsage.canAddUser ? `<div class="form-hint" style="padding:0 20px 14px;margin:0">Tu plan ${escapeHtml(planUsage.planName)} permite hasta ${planUsage.maxUsers} usuarios. Cambia de plan para agregar más.</div>` : ''}
             <div style="padding:0 20px">${renderMembers()}</div>
           </div>

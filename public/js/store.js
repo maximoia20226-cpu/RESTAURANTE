@@ -1300,6 +1300,16 @@ class StoreService {
     return data;
   }
 
+  // IDs de miembros del local que son superadministradores. No cuentan como
+  // usuarios del equipo ni aparecen en la lista del personal.
+  async getPlatformAdminMemberIds(restaurantId = null) {
+    if (this.demo) return [];
+    const id = restaurantId || this.requireRestaurant().id;
+    const { data, error } = await this.sb.rpc('platform_admin_member_ids', { p_restaurant_id: id });
+    if (error) return [];
+    return Array.isArray(data) ? data : [];
+  }
+
   async updateMembershipRole(id, role) {
     if (this.demo) {
       const m = this.db.memberships.find((x) => x.id === id); m.role = role; saveDemo(this.db); emit(); return m;
@@ -1420,7 +1430,8 @@ class StoreService {
   }
 
   async updatePlan(planId) {
-    if (!this.canManageLocales()) throw new Error('Solo un propietario o administrador puede cambiar el plan');
+    if (!this.demo && !this.isPlatformAdmin()) throw new Error('Solo el administrador de la plataforma puede cambiar el plan');
+    if (this.demo && !this.canManageLocales()) throw new Error('Solo un propietario o administrador puede cambiar el plan');
     const restaurant = this.requireRestaurant();
     if (this.demo) {
       const target = this.db.plans.find((p) => p.id === planId);

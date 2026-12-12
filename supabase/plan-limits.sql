@@ -1,15 +1,20 @@
 -- ============================================================
 -- Límites reales por plan (locales y usuarios)
--- Ejecutar después de platform-admin.sql.
+-- Ejecutar después de platform-admin.sql (última migración).
 --
 -- Planes:
 --   free      -> 1 local,     3 usuarios activos
 --   pro       -> 3 locales,  15 usuarios activos
 --   business  -> ilimitado
 --
--- El superadministrador no tiene límites.
+-- El superadministrador no tiene límites y NO cuenta como usuario
+-- del equipo: no ocupa cupo en ningún local.
+-- Solo el superadministrador puede cambiar de plan.
 -- Los valores viven en public.plans (max_locales, max_users) y se
 -- pueden cambiar sin tocar código. NULL = ilimitado.
+--
+-- ⚠️ Reejecutar platform-admin.sql DESPUÉS de este archivo revertiría
+-- el control de planes y el bypass de create_restaurant. Este va último.
 -- ============================================================
 
 alter table public.plans add column if not exists max_locales int;
@@ -84,9 +89,11 @@ begin
   from public.plans where id = v_plan;
 
   v_max_locales := public.account_locale_limit(auth.uid());
+  -- El superadministrador tiene acceso global: no se cuenta como usuario del equipo.
   select count(*)::int into v_users
-  from public.memberships
-  where restaurant_id = p_restaurant_id and active = true;
+  from public.memberships m
+  where m.restaurant_id = p_restaurant_id and m.active = true
+    and not public.is_platform_admin_user(m.user_id);
 
   select count(*)::int into v_locales
   from public.memberships
@@ -154,7 +161,10 @@ begin
   values (v_name, v_slug, jsonb_build_object('tip_options', jsonb_build_array(0,10,15,20)))
   returning id into v_id;
   insert into public.memberships (restaurant_id, user_id, role) values (v_id, auth.uid(), 'owner');
+  -- El plan de prueba inicial lo asigna la propia función, no el cliente.
+  perform set_config('app.plan_change_allowed', '1', true);
   insert into public.subscriptions (restaurant_id, plan_id, status) values (v_id, 'pro', 'trialing');
+  perform set_config('app.plan_change_allowed', '', true);
   insert into public.categories (restaurant_id, name, sort_order)
   values (v_id, 'Entradas', 1), (v_id, 'Principales', 2), (v_id, 'Bebidas', 3), (v_id, 'Postres', 4);
   insert into public.restaurant_tables (restaurant_id, number, name, seats)
@@ -194,6 +204,7 @@ begin
   from public.memberships m
   where m.restaurant_id = new.restaurant_id
     and m.active
+    and not public.is_platform_admin_user(m.user_id)
     and (tg_op = 'INSERT' or m.id <> new.id);
 
   if v_count >= v_max then
@@ -215,9 +226,9 @@ language sql stable security definer set search_path = public
 as $$
   select jsonb_build_object(
     'maxUsers', p.max_users,
-    'users', (select count(*) from public.memberships m where m.restaurant_id = p_restaurant_id and m.active),
+    'users', (select count(*) from public.memberships m where m.restaurant_id = p_restaurant_id and m.active and not public.is_platform_admin_user(m.user_id)),
     'canAdd', p.max_users is null
-      or (select count(*) from public.memberships m where m.restaurant_id = p_restaurant_id and m.active) < p.max_users
+      or (select count(*) from public.memberships m where m.restaurant_id = p_restaurant_id and m.active and not public.is_platform_admin_user(m.user_id)) < p.max_users
   )
   from public.plans p
   where p.id = public.restaurant_plan_id(p_restaurant_id);
@@ -226,7 +237,9 @@ $$;
 revoke all on function public.plan_add_user_status(uuid) from public, anon, authenticated;
 grant execute on function public.plan_add_user_status(uuid) to service_role;
 
--- Un cambio de plan no puede dejar el local por encima de sus límites.
+-- Un cambio de plan solo lo hace el superadministrador y no puede dejar
+-- el local por encima de sus límites. El superadministrador no cuenta
+-- como usuario del equipo.
 create or replace function public.enforce_plan_change_limits()
 returns trigger
 language plpgsql security definer set search_path = public
@@ -236,10 +249,19 @@ declare
   v_max_locales int;
   v_users int;
   v_locales int;
-  v_has_platform_admin boolean;
 begin
   if tg_op = 'UPDATE' and old.plan_id = new.plan_id then return new; end if;
+  if coalesce(auth.role(), '') = 'service_role' then return new; end if;
   if coalesce(current_setting('app.bypass_plan_limits', true), '') = '1' then return new; end if;
+
+  -- Solo el superadministrador cambia planes. create_restaurant asigna el
+  -- plan de prueba interno con app.plan_change_allowed.
+  if not (
+    public.is_platform_admin()
+    or coalesce(current_setting('app.plan_change_allowed', true), '') = '1'
+  ) then
+    raise exception 'Solo el administrador de la plataforma puede cambiar el plan';
+  end if;
 
   select max_users, max_locales into v_max_users, v_max_locales
   from public.plans where id = new.plan_id;
@@ -247,35 +269,28 @@ begin
 
   if v_max_users is not null then
     select count(*) into v_users
-    from public.memberships
-    where restaurant_id = new.restaurant_id and active;
+    from public.memberships m
+    where m.restaurant_id = new.restaurant_id and m.active
+      and not public.is_platform_admin_user(m.user_id);
     if v_users > v_max_users then
       raise exception 'El plan % permite hasta % usuarios y este local tiene %. Quita usuarios antes de cambiar de plan.', new.plan_id, v_max_users, v_users;
     end if;
   end if;
 
   if v_max_locales is not null then
-    select exists (
-      select 1 from public.memberships m3
-      where m3.restaurant_id = new.restaurant_id and m3.active
-        and m3.role in ('owner', 'admin')
-        and public.is_platform_admin_user(m3.user_id)
-    ) into v_has_platform_admin;
-
-    if not v_has_platform_admin then
-      select max(n) into v_locales from (
-        select count(*)::int as n
-        from public.memberships m2
-        where m2.active and m2.role in ('owner', 'admin')
-          and m2.user_id in (
-            select m3.user_id from public.memberships m3
-            where m3.restaurant_id = new.restaurant_id and m3.active and m3.role in ('owner', 'admin')
-          )
-        group by m2.user_id
-      ) s;
-      if v_locales is not null and v_locales > v_max_locales then
-        raise exception 'El plan % permite hasta % locales y esta cuenta administra %. Elimina locales antes de cambiar de plan.', new.plan_id, v_max_locales, v_locales;
-      end if;
+    select max(n) into v_locales from (
+      select count(*)::int as n
+      from public.memberships m2
+      where m2.active and m2.role in ('owner', 'admin')
+        and not public.is_platform_admin_user(m2.user_id)
+        and m2.user_id in (
+          select m3.user_id from public.memberships m3
+          where m3.restaurant_id = new.restaurant_id and m3.active and m3.role in ('owner', 'admin')
+        )
+      group by m2.user_id
+    ) s;
+    if v_locales is not null and v_locales > v_max_locales then
+      raise exception 'El plan % permite hasta % locales y esta cuenta administra %. Elimina locales antes de cambiar de plan.', new.plan_id, v_max_locales, v_locales;
     end if;
   end if;
   return new;
@@ -286,5 +301,43 @@ drop trigger if exists trg_subscription_plan_limits on public.subscriptions;
 create trigger trg_subscription_plan_limits
 before insert or update of plan_id on public.subscriptions
 for each row execute function public.enforce_plan_change_limits();
+
+-- 12) El plan del local lo controla solo el superadministrador.
+--     (Sustituye la versión de platform-admin.sql.)
+create or replace function public.protect_restaurant_plan_fields()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if coalesce(auth.role(), '') = 'service_role' then return new; end if;
+  if (new.plan is distinct from old.plan or new.commission_rate is distinct from old.commission_rate)
+     and not public.is_platform_admin() then
+    raise exception 'Solo el administrador de la plataforma puede cambiar el plan';
+  end if;
+  return new;
+end;
+$$;
+
+drop policy if exists "subscriptions_update_admin" on public.subscriptions;
+create policy "subscriptions_update_admin" on public.subscriptions
+for update using (public.is_platform_admin())
+with check (public.is_platform_admin());
+
+-- 13) El superadministrador no aparece como usuario del equipo.
+--     Devuelve los userId de miembros que son superadministradores del
+--     local, solo si quien pregunta pertenece a ese local.
+create or replace function public.platform_admin_member_ids(p_restaurant_id uuid)
+returns uuid[]
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(array_agg(m.user_id), '{}'::uuid[])
+  from public.memberships m
+  where m.restaurant_id = p_restaurant_id
+    and m.active
+    and (public.is_platform_admin() or public.is_member(p_restaurant_id))
+    and public.is_platform_admin_user(m.user_id);
+$$;
+
+grant execute on function public.platform_admin_member_ids(uuid) to authenticated;
 
 notify pgrst, 'reload schema';
