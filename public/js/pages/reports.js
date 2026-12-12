@@ -84,7 +84,7 @@ export default {
         </div>
 
         <div class="report-kpis">
-          <div class="metric-card"><div class="metric-title">Ventas cobradas</div><div class="metric-value">${money(sales, currency)}</div><div class="text-muted" style="font-size:.76rem">${paid.length} pedidos pagados</div></div>
+          <div class="metric-card"><div class="metric-title">Ventas cobradas</div><div class="metric-value">${money(sales, currency)}</div><div class="text-muted" style="font-size:.76rem">${paid.length} ${paid.length === 1 ? 'pedido pagado' : 'pedidos pagados'}</div></div>
           <div class="metric-card"><div class="metric-title">Pedidos</div><div class="metric-value">${orders.length}</div><div class="text-muted" style="font-size:.76rem">${itemsSold} ítems vendidos</div></div>
           <div class="metric-card"><div class="metric-title">Ticket promedio</div><div class="metric-value">${money(avg, currency)}</div><div class="text-muted" style="font-size:.76rem">${paidPct}% de pedidos cobrados</div></div>
           <div class="metric-card"><div class="metric-title">Margen estimado</div><div class="metric-value">${money(margin, currency)}</div><div class="text-muted" style="font-size:.76rem">Costo estimado ${money(estimatedCost, currency)}</div></div>

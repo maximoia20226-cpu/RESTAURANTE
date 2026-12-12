@@ -84,7 +84,7 @@ export default {
         <div class="metric-card">
           <div class="metric-title">Ventas de hoy</div>
           <div class="metric-value-row"><div class="metric-value">${money(salesToday, currency)}</div><div class="metric-badge">${paidToday.length} cobrados</div></div>
-          <div class="text-muted" style="font-size:.76rem">${todayOrders.length} pedidos creados hoy</div>
+          <div class="text-muted" style="font-size:.76rem">${todayOrders.length} ${todayOrders.length === 1 ? 'pedido creado' : 'pedidos creados'} hoy</div>
         </div>
         <div class="metric-card">
           <div class="metric-title">Pedidos activos</div>
@@ -99,7 +99,7 @@ export default {
         <div class="metric-card">
           <div class="metric-title">Ticket promedio</div>
           <div class="metric-value-row"><div class="metric-value">${money(avgTicket, currency)}</div><div class="metric-badge">${avgRating ? `★ ${avgRating.toFixed(1)}` : 'Sin reseñas'}</div></div>
-          <div class="text-muted" style="font-size:.76rem">${reviews.length} reseñas acumuladas</div>
+          <div class="text-muted" style="font-size:.76rem">${reviews.length} ${reviews.length === 1 ? 'reseña acumulada' : 'reseñas acumuladas'}</div>
         </div>
       </div>
 
