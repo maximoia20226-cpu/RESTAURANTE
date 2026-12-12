@@ -1,8 +1,8 @@
 -- ============================================================
 -- Restaura multi-local para propietarios y administradores
 -- Ejecutar una vez en Supabase -> SQL Editor.
--- Mantiene el aislamiento: el personal (mesero/cajero/cocina)
--- sigue perteneciendo a un solo local.
+-- No requiere la capa de superadministrador por email.
+-- Mantiene el aislamiento del personal (mesero/cajero/cocina).
 -- ============================================================
 
 -- 1) Crear locales: permitido a propietarios/administradores del local.
@@ -14,12 +14,9 @@ declare
   v_name text;
 begin
   if auth.uid() is null then raise exception 'Debes iniciar sesión'; end if;
-  if not (
-    public.is_platform_admin()
-    or exists (
-      select 1 from public.memberships m
-      where m.user_id = auth.uid() and m.active and m.role in ('owner', 'admin')
-    )
+  if not exists (
+    select 1 from public.memberships m
+    where m.user_id = auth.uid() and m.active and m.role in ('owner', 'admin')
   ) then
     raise exception 'Solo un propietario o administrador puede crear locales';
   end if;
@@ -60,7 +57,7 @@ as $$
 begin
   if coalesce(auth.role(), '') = 'service_role' then return new; end if;
   if (new.plan is distinct from old.plan or new.commission_rate is distinct from old.commission_rate)
-     and not (public.is_platform_admin() or public.has_role(new.id, array['owner', 'admin'])) then
+     and not public.has_role(new.id, array['owner', 'admin']) then
     raise exception 'Solo un propietario o administrador puede cambiar el plan del local';
   end if;
   return new;
@@ -74,14 +71,13 @@ for update using (public.has_role(restaurant_id, array['owner', 'admin']))
 with check (public.has_role(restaurant_id, array['owner', 'admin']));
 
 -- 4) Membresías: un propietario puede tener varios locales.
---    El personal sigue limitado a un solo local.
+--    El personal sigue limitado a un solo local si se activa el trigger.
 create or replace function public.prevent_cross_restaurant_membership()
 returns trigger
 language plpgsql security definer set search_path = public
 as $$
 begin
   if new.active
-     and not public.is_platform_admin_user(new.user_id)
      and exists (
        select 1 from public.memberships m
        where m.user_id = new.user_id

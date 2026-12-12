@@ -217,7 +217,7 @@ body.sidebar-open {
 
   .restaurant-switcher select,
   .restaurant-current {
-    max-width: 132px;
+    max-width: 158px;
     padding: 8px 10px;
     font-size: 0.8rem;
   }
