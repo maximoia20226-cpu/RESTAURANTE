@@ -95,8 +95,8 @@ begin
   return jsonb_build_object(
     'planId', v_plan,
     'planName', v_plan_name,
-    'maxLocales', case when v_max_locales >= 2147483647 then null else v_max_locales end,
-    'maxUsers', v_max_users,
+    'maxLocales', case when v_pa then null when v_max_locales >= 2147483647 then null else v_max_locales end,
+    'maxUsers', case when v_pa then null else v_max_users end,
     'locales', v_locales,
     'users', v_users,
     'canAddLocale', v_pa or v_max_locales is null or v_locales < v_max_locales,

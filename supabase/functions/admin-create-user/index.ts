@@ -1,5 +1,85 @@
-import { handleOptions, json } from '../_shared/cors.ts';
-import { env, restGet, restPost } from '../_shared/supabase.ts';
+// Función autocontenida: el editor web de Supabase solo publica index.ts.
+// Los helpers de ../_shared no viajan en ese despliegue, así que se incluyen aquí.
+// Mantener en sincronía con supabase/functions/_shared/*.ts.
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+// CORS restringido. Configura ALLOWED_ORIGINS="https://tu-dominio.vercel.app,http://localhost:8000" en Supabase secrets.
+const STATIC_ALLOWED = [
+  'http://localhost:8000',
+  'http://127.0.0.1:8000',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+];
+
+function allowedOrigins(): string[] {
+  const raw = Deno.env.get('ALLOWED_ORIGINS') || '';
+  const env = raw.split(',').map((s) => s.trim()).filter(Boolean);
+  return env.length ? env : STATIC_ALLOWED;
+}
+
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') || '';
+  const allow = allowedOrigins();
+  const allowOrigin = origin && allow.includes(origin) ? origin : 'null';
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, stripe-signature, x-csrf-token',
+    'Access-Control-Max-Age': '600',
+    'Vary': 'Origin',
+  };
+}
+
+function json(req: Request, body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
+  });
+}
+
+function handleOptions(req: Request): Response | null {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders(req) });
+  }
+  return null;
+}
+
+function env(name: string): string {
+  const value = Deno.env.get(name);
+  if (!value) throw new Error(`Falta la variable de entorno ${name}`);
+  return value;
+}
+
+function restUrl(path: string): string {
+  return `${env('SUPABASE_URL')}/rest/v1/${path}`;
+}
+
+function serviceHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    apikey: env('SUPABASE_SERVICE_ROLE_KEY'),
+    Authorization: `Bearer ${env('SUPABASE_SERVICE_ROLE_KEY')}`,
+    'Content-Type': 'application/json',
+    ...extra,
+  };
+}
+
+async function restGet<T>(path: string): Promise<T> {
+  const res = await fetch(restUrl(path), { headers: serviceHeaders() });
+  if (!res.ok) throw new Error(`Supabase REST ${res.status}: ${await res.text()}`);
+  return await res.json() as T;
+}
+
+async function restPost<T>(path: string, body: unknown, prefer = 'return=representation'): Promise<T> {
+  const res = await fetch(restUrl(path), {
+    method: 'POST',
+    headers: serviceHeaders({ Prefer: prefer }),
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Supabase REST ${res.status}: ${text}`);
+  if (!text) return undefined as T;
+  try { return JSON.parse(text) as T; } catch { return undefined as T; }
+}
 
 type Membership = { role: string; active: boolean; restaurant_id?: string };
 
