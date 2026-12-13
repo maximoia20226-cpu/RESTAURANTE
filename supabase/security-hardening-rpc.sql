@@ -10,7 +10,7 @@
 -- 1) Funciones internas (triggers, helpers): no invocables desde el cliente.
 do $$
 declare
-  fn oid;
+  fn regprocedure;
   internos text[] := array[
     'create_order_internal','set_updated_at','handle_new_user',
     'on_order_created','on_order_status_changed','on_payment_created',
@@ -23,7 +23,7 @@ declare
   ];
 begin
   for fn in
-    select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = any(internos)
   loop
     execute format('revoke execute on function %s from public, anon, authenticated', fn);
@@ -37,7 +37,7 @@ grant execute on function public.log_security_event(text, uuid, uuid, jsonb) to 
 -- 2) RPC de personal: nunca ejecutables por anon.
 do $$
 declare
-  fn oid;
+  fn regprocedure;
   staff text[] := array[
     'create_restaurant','delete_restaurant','open_table','close_table',
     'confirm_qr_order','reject_qr_order','update_order_status','add_payment',
@@ -48,7 +48,7 @@ declare
   ];
 begin
   for fn in
-    select p.oid from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = any(staff)
   loop
     execute format('revoke execute on function %s from public, anon', fn);
