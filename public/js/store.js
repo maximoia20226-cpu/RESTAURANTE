@@ -838,7 +838,7 @@ class StoreService {
         .map((o) => ({ ...o, table: this.db.tables.find((t) => t.id === o.tableId) || null, items: o.items || [] }));
     }
     let query = this.sb.from('orders')
-      .select('*, restaurant_tables!orders_table_id_fkey(number,name), order_items(*)')
+      .select('*, restaurant_tables!orders_table_id_fkey(number,name), order_items(id,product_id,product_name,unit_price,quantity,notes,status)')
       .eq('restaurant_id', this.requireRestaurant().id)
       .order('created_at', { ascending: false })
       .limit(limit);
@@ -854,6 +854,36 @@ class StoreService {
       delete order.restaurantTables; delete order.orderItems;
       return order;
     });
+  }
+
+  async getSalesSummary(from, to = new Date()) {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      const orders = this.db.orders.filter((o) => o.restaurantId === restaurant.id && new Date(o.createdAt) >= from && o.status !== 'cancelled');
+      const paid = orders.filter((o) => o.paymentStatus === 'paid' || o.status === 'completed');
+      const sales = paid.reduce((s, o) => s + Number(o.total || 0), 0);
+      return {
+        orders: orders.length,
+        paid: paid.length,
+        sales,
+        gross: orders.reduce((s, o) => s + Number(o.total || 0), 0),
+        itemsSold: orders.reduce((s, o) => s + (o.items || []).reduce((x, i) => x + Number(i.quantity || 0), 0), 0),
+        cost: 0,
+        avg: paid.length ? sales / paid.length : 0,
+        paidPct: orders.length ? Math.round(paid.length / orders.length * 100) : 0,
+        series: [],
+        methods: {},
+        top: [],
+      };
+    }
+    const { data, error } = await this.sb.rpc('restaurant_sales_summary', {
+      p_restaurant_id: restaurant.id,
+      p_from: from.toISOString(),
+      p_to: to.toISOString(),
+      p_tz_offset_minutes: -new Date().getTimezoneOffset(),
+    });
+    if (error) throw error;
+    return toCamel(data);
   }
 
   async getOrder(id) {

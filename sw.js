@@ -3,7 +3,7 @@
    Estrategia: HTML network-first, estáticos stale-while-revalidate.
    Nunca cachea Supabase, Stripe ni peticiones que no sean GET.
    ============================================================ */
-const VERSION = 'rp-v2-59';
+const VERSION = 'rp-v2-60';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 
@@ -23,7 +23,7 @@ const ASSETS = [
   './public/css/mobile.css?v=13',
   './public/js/config.js?v=11',
   './public/js/supabase-client.js?v=10',
-  './public/js/store.js?v=27',
+  './public/js/store.js?v=28',
   './public/js/ui.js?v=11',
   './public/js/charts.js?v=10',
   './public/js/app.js?v=33',
@@ -40,7 +40,7 @@ const ASSETS = [
   './public/js/pages/reviews.js?v=11',
   './public/js/pages/inventory.js?v=10',
   './public/js/pages/purchases.js?v=10',
-  './public/js/pages/reports.js?v=12',
+  './public/js/pages/reports.js?v=13',
   './public/js/pages/users.js?v=18',
   './public/js/pages/payments.js?v=1',
   './public/img/logo.svg',

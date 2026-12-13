@@ -16,6 +16,24 @@ function periodStart(period) {
   return new Date(now.getFullYear(), 0, 1);
 }
 
+function buildBuckets(period) {
+  const buckets = [];
+  if (period === 'ano') {
+    for (let m = 0; m < 12; m++) {
+      const d = new Date(new Date().getFullYear(), m, 1);
+      buckets.push({ key: `${d.getFullYear()}-${String(m + 1).padStart(2, '0')}`, label: d.toLocaleDateString('es-ES', { month: 'short' }), value: 0 });
+    }
+  } else {
+    const days = period === 'today' ? 1 : period === '7dias' ? 7 : period === '30dias' ? 30 : new Date().getDate();
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      buckets.push({ key: keyOf(d), label: d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }), value: 0 });
+    }
+  }
+  return buckets;
+}
+
 export default {
   async render(container, ctx) {
     const restaurant = store.getRestaurant();
@@ -28,41 +46,15 @@ export default {
       `;
       return;
     }
-    const allOrders = await store.getOrders({ limit: 1000 });
+    // Lista acotada solo para la tabla y el CSV; los totales los calcula la base.
+    const allOrders = await store.getOrders({ limit: 300 });
     const products = await store.getProducts();
     let period = '7dias';
 
-    const render = () => {
-      const from = periodStart(period);
+    const localSummary = (from) => {
       const orders = allOrders.filter((o) => new Date(o.createdAt) >= from && o.status !== 'cancelled');
       const paid = orders.filter((o) => o.paymentStatus === 'paid' || o.status === 'completed');
       const sales = paid.reduce((s, o) => s + Number(o.total || 0), 0);
-      const gross = orders.reduce((s, o) => s + Number(o.total || 0), 0);
-      const itemsSold = orders.reduce((s, o) => s + (o.items || []).reduce((x, i) => x + Number(i.quantity || 0), 0), 0);
-      const avg = paid.length ? sales / paid.length : 0;
-      const paidPct = orders.length ? Math.round(paid.length / orders.length * 100) : 0;
-
-      const buckets = [];
-      if (period === 'ano') {
-        for (let m = 0; m < 12; m++) {
-          const d = new Date(new Date().getFullYear(), m, 1);
-          buckets.push({ key: `${d.getFullYear()}-${String(m + 1).padStart(2, '0')}`, label: d.toLocaleDateString('es-ES', { month: 'short' }), value: 0 });
-        }
-      } else {
-        const days = period === 'today' ? 1 : period === '7dias' ? 7 : period === '30dias' ? 30 : new Date().getDate();
-        for (let i = days - 1; i >= 0; i--) {
-          const d = new Date();
-          d.setDate(d.getDate() - i);
-          buckets.push({ key: keyOf(d), label: d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }), value: 0 });
-        }
-      }
-      for (const o of orders) {
-        const d = new Date(o.createdAt);
-        const key = period === 'ano' ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : keyOf(d);
-        const b = buckets.find((x) => x.key === key);
-        if (b) b.value += Number(o.total || 0);
-      }
-
       const productStats = {};
       for (const o of orders) {
         for (const i of o.items || []) {
@@ -75,12 +67,58 @@ export default {
           productStats[key].cost += Number(i.quantity || 0) * Number(prod?.cost || 0);
         }
       }
-      const top = Object.values(productStats).sort((a, b) => b.total - a.total).slice(0, 7);
-      const estimatedCost = Object.values(productStats).reduce((s, p) => s + p.cost, 0);
-      const margin = sales - estimatedCost;
-
       const methods = {};
       for (const o of paid) methods[o.paymentMethod || 'cash'] = (methods[o.paymentMethod || 'cash'] || 0) + Number(o.total || 0);
+      return {
+        orders: orders.length,
+        paid: paid.length,
+        sales,
+        gross: orders.reduce((s, o) => s + Number(o.total || 0), 0),
+        itemsSold: orders.reduce((s, o) => s + (o.items || []).reduce((x, i) => x + Number(i.quantity || 0), 0), 0),
+        cost: Object.values(productStats).reduce((s, p) => s + p.cost, 0),
+        avg: paid.length ? sales / paid.length : 0,
+        paidPct: orders.length ? Math.round(paid.length / orders.length * 100) : 0,
+        series: [],
+        methods,
+        top: Object.values(productStats).sort((a, b) => b.total - a.total).slice(0, 7),
+      };
+    };
+
+    const summaryFor = async (from) => {
+      try {
+        const summary = await store.getSalesSummary(from);
+        return summary;
+      } catch {
+        return localSummary(from);
+      }
+    };
+
+    const render = async () => {
+      const from = periodStart(period);
+      const s = await summaryFor(from);
+      const orders = allOrders.filter((o) => new Date(o.createdAt) >= from && o.status !== 'cancelled');
+
+      const buckets = buildBuckets(period);
+      if (Array.isArray(s.series) && s.series.length) {
+        const byKey = {};
+        for (const row of s.series) {
+          const key = period === 'ano' ? row.month : row.day;
+          byKey[key] = (byKey[key] || 0) + Number(row.total || 0);
+        }
+        buckets.forEach((b) => { b.value = byKey[b.key] || 0; });
+      } else {
+        for (const o of orders) {
+          const d = new Date(o.createdAt);
+          const key = period === 'ano' ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : keyOf(d);
+          const b = buckets.find((x) => x.key === key);
+          if (b) b.value += Number(o.total || 0);
+        }
+      }
+
+      const top = Array.isArray(s.top) ? s.top : [];
+      const estimatedCost = Number(s.cost || 0);
+      const margin = Number(s.sales || 0) - estimatedCost;
+      const methods = s.methods || {};
       const methodLabels = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia', qr: 'QR', online: 'En línea' };
 
       container.innerHTML = `
@@ -92,15 +130,15 @@ export default {
         </div>
 
         <div class="report-kpis">
-          <div class="metric-card"><div class="metric-title">Ventas cobradas</div><div class="metric-value">${money(sales, currency)}</div><div class="text-muted" style="font-size:.76rem">${paid.length} ${paid.length === 1 ? 'pedido pagado' : 'pedidos pagados'}</div></div>
-          <div class="metric-card"><div class="metric-title">Pedidos</div><div class="metric-value">${orders.length}</div><div class="text-muted" style="font-size:.76rem">${itemsSold} ítems vendidos</div></div>
-          <div class="metric-card"><div class="metric-title">Ticket promedio</div><div class="metric-value">${money(avg, currency)}</div><div class="text-muted" style="font-size:.76rem">${paidPct}% de pedidos cobrados</div></div>
+          <div class="metric-card"><div class="metric-title">Ventas cobradas</div><div class="metric-value">${money(s.sales, currency)}</div><div class="text-muted" style="font-size:.76rem">${s.paid} ${s.paid === 1 ? 'pedido pagado' : 'pedidos pagados'}</div></div>
+          <div class="metric-card"><div class="metric-title">Pedidos</div><div class="metric-value">${s.orders}</div><div class="text-muted" style="font-size:.76rem">${s.itemsSold} ítems vendidos</div></div>
+          <div class="metric-card"><div class="metric-title">Ticket promedio</div><div class="metric-value">${money(s.avg, currency)}</div><div class="text-muted" style="font-size:.76rem">${s.paidPct}% de pedidos cobrados</div></div>
           <div class="metric-card"><div class="metric-title">Margen estimado</div><div class="metric-value">${money(margin, currency)}</div><div class="text-muted" style="font-size:.76rem">Costo estimado ${money(estimatedCost, currency)}</div></div>
         </div>
 
         <div class="report-grid">
           <div class="chart-card">
-            <div class="chart-header"><h3 class="chart-title">Evolución de ventas</h3><span class="badge badge-soft">${money(gross, currency)} facturado</span></div>
+            <div class="chart-header"><h3 class="chart-title">Evolución de ventas</h3><span class="badge badge-soft">${money(s.gross, currency)} facturado</span></div>
             <div class="chart-container" id="reportAreaChart"></div>
           </div>
           <div class="chart-card">
@@ -167,13 +205,13 @@ export default {
       });
     };
 
-    render();
+    await render();
 
-    container.onclick = (e) => {
+    container.onclick = async (e) => {
       const btn = e.target.closest('[data-period]');
       if (!btn) return;
       period = btn.dataset.period;
-      render();
+      await render();
     };
 
     return () => {};
