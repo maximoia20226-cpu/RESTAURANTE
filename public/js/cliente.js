@@ -467,6 +467,7 @@ function openProduct(product) {
   const media = product.modelUrl
     ? `<div style="position:relative">
          <model-viewer src="${escapeHtml(product.modelUrl)}" alt="${escapeHtml(product.name)}" camera-controls auto-rotate ar ar-modes="webxr scene-viewer quick-look" shadow-intensity="1.4" shadow-softness="0.85" exposure="1.15" tone-mapping="aces" interaction-prompt="none" touch-action="pan-y" loading="lazy"></model-viewer>
+         <div style="position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%, transparent 50%, rgba(20,10,0,.32) 100%)"></div>
          <button type="button" id="expandModelBtn" aria-label="Ver el modelo en pantalla completa" style="position:absolute;top:10px;right:10px;z-index:2;border:0;border-radius:10px;padding:7px 10px;background:rgba(10,12,18,.62);color:#fff;font-size:.75rem;cursor:pointer">⤢ Pantalla completa</button>
        </div>`
     : product.videoUrl
@@ -542,13 +543,23 @@ function openModelFullscreen(product) {
       <button type="button" id="closeModelFullscreen" aria-label="Cerrar" style="border:0;border-radius:50%;width:38px;height:38px;font-size:1.2rem;background:rgba(20,22,30,.85);color:#fff;cursor:pointer">×</button>
     </div>
     <model-viewer src="${escapeHtml(product.modelUrl)}" alt="${escapeHtml(product.name)}" camera-controls auto-rotate ar ar-modes="webxr scene-viewer quick-look" shadow-intensity="1.4" shadow-softness="0.85" exposure="1.15" tone-mapping="aces" interaction-prompt="none" touch-action="pan-y" style="flex:1;width:100%;min-height:0"></model-viewer>
-    <p style="margin:0;padding:8px 14px calc(12px + env(safe-area-inset-bottom));text-align:center;color:#fff;font-size:.75rem;text-shadow:0 1px 4px rgba(0,0,0,.65)">Gira el modelo con el dedo · “Ver en tu espacio” lo muestra en AR</p>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(0deg, rgba(10,6,2,.78), rgba(10,6,2,.2) 70%, transparent)">
+      <div style="color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.65);min-width:0">
+        <strong style="font-size:.95rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(product.name)}</strong>
+        <div style="font-size:.8rem;opacity:.9">${money(product.price, state.currency)} · gira el plato con el dedo</div>
+      </div>
+      <button type="button" id="fsAddOrder" style="flex:0 0 auto;border:0;border-radius:14px;padding:12px 18px;background:#ff7a1a;color:#fff;font-weight:700;font-size:.9rem;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)">Agregar al pedido</button>
+    </div>
   `;
   document.body.appendChild(wrap);
   document.body.style.overflow = 'hidden';
-  wrap.querySelector('#closeModelFullscreen').addEventListener('click', () => {
-    wrap.remove();
-    document.body.style.overflow = '';
+  const close = () => { wrap.remove(); document.body.style.overflow = ''; };
+  wrap.querySelector('#closeModelFullscreen').addEventListener('click', close);
+  wrap.querySelector('#fsAddOrder').addEventListener('click', () => {
+    if (!hasTable()) { toast('Escanea el QR de tu mesa para pedir', 'info'); return; }
+    addToCart(product, 1, '');
+    close();
+    toast(`${product.name} agregado`, 'success', 1600);
   });
 }
 
