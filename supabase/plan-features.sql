@@ -3,7 +3,7 @@
 -- Ejecutar después de plan-limits.sql y qr-hardening.sql (última migración).
 --
 -- free     -> básico
--- pro      -> menu_4d, split_payments, reviews, reports
+-- pro      -> menu_4d, product_video, split_payments, reviews, reports
 -- business -> todo lo de pro (+ priority_support)
 -- El superadministrador no tiene restricciones.
 -- ============================================================
@@ -11,8 +11,13 @@
 alter table public.plans add column if not exists feature_keys text[] not null default '{}'::text[];
 
 update public.plans set feature_keys = '{}'::text[] where id = 'free';
-update public.plans set feature_keys = array['menu_4d','split_payments','reviews','reports'] where id = 'pro';
-update public.plans set feature_keys = array['menu_4d','split_payments','reviews','reports','priority_support'] where id = 'business';
+update public.plans set feature_keys = array['menu_4d','product_video','split_payments','reviews','reports'] where id = 'pro';
+update public.plans set feature_keys = array['menu_4d','product_video','split_payments','reviews','reports','priority_support'] where id = 'business';
+
+-- Etiquetas visibles de cada plan (valores canónicos).
+update public.plans set features = '["1 local","3 usuarios","Carta QR","Pedidos","Cocina"]'::jsonb where id = 'free';
+update public.plans set features = '["3 locales","15 usuarios","Carta 4D","Video de platos","Pagos divididos","Reseñas","Reportes"]'::jsonb where id = 'pro';
+update public.plans set features = '["Locales ilimitados","Usuarios ilimitados","Multi-local sin límite","Soporte prioritario"]'::jsonb where id = 'business';
 
 -- ¿El plan de este local incluye la función? (interno; no se expone a anon)
 create or replace function public.plan_has_feature(p_restaurant_id uuid, p_feature text)
@@ -52,7 +57,7 @@ begin
     from (
       select unnest(coalesce(v_keys, '{}')) as k
       union all
-      select unnest(array['menu_4d','split_payments','reviews','reports','priority_support'])
+      select unnest(array['menu_4d','product_video','split_payments','reviews','reports','priority_support'])
     ) s;
   end if;
   return jsonb_build_object(
@@ -64,7 +69,7 @@ end;
 $$;
 grant execute on function public.plan_capabilities(uuid) to authenticated;
 
--- Carta 4D: solo si el plan la incluye.
+-- Carta 4D y video de platos: solo si el plan los incluye.
 create or replace function public.enforce_product_plan_features()
 returns trigger
 language plpgsql security definer set search_path = public
@@ -76,13 +81,18 @@ begin
      and not public.plan_has_feature(new.restaurant_id, 'menu_4d') then
     raise exception 'La carta 4D está disponible en el plan Pro';
   end if;
+  if new.video_url is not null
+     and (tg_op = 'INSERT' or new.video_url is distinct from old.video_url)
+     and not public.plan_has_feature(new.restaurant_id, 'product_video') then
+    raise exception 'El video de platos está disponible en el plan Pro';
+  end if;
   return new;
 end;
 $$;
 
 drop trigger if exists trg_product_plan_features on public.products;
 create trigger trg_product_plan_features
-before insert or update of model_url on public.products
+before insert or update of model_url, video_url on public.products
 for each row execute function public.enforce_product_plan_features();
 
 -- Carta pública: no expone modelos 4D ni la opción de dividir cuenta
@@ -99,6 +109,7 @@ declare
   v_4d boolean;
   v_split boolean;
   v_reviews boolean;
+  v_video boolean;
 begin
   select * into v_restaurant from public.restaurants where slug = p_slug and active;
   if not found then raise exception 'Restaurante no encontrado'; end if;
@@ -106,6 +117,7 @@ begin
   v_4d := public.plan_has_feature(v_restaurant.id, 'menu_4d');
   v_split := public.plan_has_feature(v_restaurant.id, 'split_payments');
   v_reviews := public.plan_has_feature(v_restaurant.id, 'reviews');
+  v_video := public.plan_has_feature(v_restaurant.id, 'product_video');
 
   select coalesce(jsonb_agg(to_jsonb(c) order by c.sort_order, c.name), '[]'::jsonb)
   into v_categories
@@ -115,6 +127,7 @@ begin
   select coalesce(jsonb_agg(
     (to_jsonb(p) - 'cost')
       || case when v_4d then '{}'::jsonb else jsonb_build_object('model_url', null) end
+      || case when v_video then '{}'::jsonb else jsonb_build_object('video_url', null) end
     order by p.sort_order, p.name), '[]'::jsonb)
   into v_products
   from public.products p
@@ -123,6 +136,7 @@ begin
   select coalesce(jsonb_agg(
     (to_jsonb(p) - 'cost')
       || case when v_4d then '{}'::jsonb else jsonb_build_object('model_url', null) end
+      || case when v_video then '{}'::jsonb else jsonb_build_object('video_url', null) end
     order by p.sort_order), '[]'::jsonb)
   into v_featured
   from public.products p
@@ -135,7 +149,7 @@ begin
       'tax_rate', v_restaurant.tax_rate, 'service_charge', v_restaurant.service_charge,
       'address', v_restaurant.address, 'phone', v_restaurant.phone,
       'features', jsonb_build_object(
-        'menu_4d', v_4d, 'split_payments', v_split, 'reviews', v_reviews
+        'menu_4d', v_4d, 'product_video', v_video, 'split_payments', v_split, 'reviews', v_reviews
       )
     ),
     'categories', v_categories,
@@ -232,5 +246,37 @@ begin
   );
 end;
 $$;
+
+-- Almacenamiento para modelos 4D (.glb/.gltf) y videos de platos.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values
+  ('product-models', 'product-models', true, 20971520,
+   array['model/gltf-binary','model/gltf+json','application/octet-stream']),
+  ('product-videos', 'product-videos', true, 52428800,
+   array['video/mp4','video/webm','video/quicktime'])
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+-- Lectura pública; escritura solo del personal del local (carpeta = restaurant_id).
+do $$
+declare
+  b text;
+begin
+  foreach b in array array['product-models','product-videos'] loop
+    execute format('drop policy if exists %I on storage.objects', b || '_public_read');
+    execute format('create policy %I on storage.objects for select using (bucket_id = %L)', b || '_public_read', b);
+
+    execute format('drop policy if exists %I on storage.objects', b || '_member_write');
+    execute format('create policy %I on storage.objects for insert to authenticated with check (bucket_id = %L and public.is_member(((storage.foldername(name))[1])::uuid))', b || '_member_write', b);
+
+    execute format('drop policy if exists %I on storage.objects', b || '_member_update');
+    execute format('create policy %I on storage.objects for update to authenticated using (bucket_id = %L and public.is_member(((storage.foldername(name))[1])::uuid))', b || '_member_update', b);
+
+    execute format('drop policy if exists %I on storage.objects', b || '_member_delete');
+    execute format('create policy %I on storage.objects for delete to authenticated using (bucket_id = %L and public.is_member(((storage.foldername(name))[1])::uuid))', b || '_member_delete', b);
+  end loop;
+end $$;
 
 notify pgrst, 'reload schema';

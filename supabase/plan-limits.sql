@@ -29,7 +29,7 @@ where id = 'free';
 update public.plans set
   max_locales = 3,
   max_users = 15,
-  features = '["3 locales","15 usuarios","Carta 4D","Pagos divididos","Reseñas","Reportes"]'::jsonb
+  features = '["3 locales","15 usuarios","Carta 4D","Video de platos","Pagos divididos","Reseñas","Reportes"]'::jsonb
 where id = 'pro';
 
 update public.plans set

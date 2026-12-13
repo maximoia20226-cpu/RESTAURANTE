@@ -469,6 +469,9 @@ function openProduct(product) {
     : product.videoUrl
       ? `<video src="${escapeHtml(product.videoUrl)}" controls playsinline poster="${escapeHtml(assetUrl(product.imageUrl, ''))}"></video>`
       : `<img src="${escapeHtml(assetUrl(product.imageUrl))}" alt="${escapeHtml(product.name)}">`;
+  const extraVideo = product.modelUrl && product.videoUrl
+    ? `<video src="${escapeHtml(product.videoUrl)}" controls playsinline preload="metadata" poster="${escapeHtml(assetUrl(product.imageUrl, ''))}" style="width:100%;border-radius:14px;margin-top:10px;background:#000"></video>`
+    : '';
 
   const meta = [];
   if (product.prepTime) meta.push(`<div><span>Preparación</span><strong>${product.prepTime} min</strong></div>`);
@@ -481,6 +484,7 @@ function openProduct(product) {
     size: 'md',
     body: `
       <div class="product-detail-media">${media}</div>
+      ${extraVideo}
       <div class="product-detail-title">
         <h3>${escapeHtml(product.name)}</h3>
         <span class="product-detail-price">${money(product.price, state.currency)}</span>

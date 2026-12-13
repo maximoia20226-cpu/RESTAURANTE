@@ -218,8 +218,8 @@ function createDemoData() {
     memberships,
     plans: [
       { id: 'free', name: 'Free', priceMonthly: 0, commissionRate: 3, maxLocales: 1, maxUsers: 3, featureKeys: [], features: ['1 local', '3 usuarios', 'Carta QR', 'Pedidos', 'Cocina'] },
-      { id: 'pro', name: 'Pro', priceMonthly: 49, commissionRate: 1.5, maxLocales: 3, maxUsers: 15, featureKeys: ['menu_4d', 'split_payments', 'reviews', 'reports'], features: ['3 locales', '15 usuarios', 'Carta 4D', 'Pagos divididos', 'Reseñas', 'Reportes'] },
-      { id: 'business', name: 'Business', priceMonthly: 149, commissionRate: 0.5, maxLocales: null, maxUsers: null, featureKeys: ['menu_4d', 'split_payments', 'reviews', 'reports', 'priority_support'], features: ['Locales ilimitados', 'Usuarios ilimitados', 'Multi-local sin límite', 'Soporte prioritario'] },
+      { id: 'pro', name: 'Pro', priceMonthly: 49, commissionRate: 1.5, maxLocales: 3, maxUsers: 15, featureKeys: ['menu_4d', 'product_video', 'split_payments', 'reviews', 'reports'], features: ['3 locales', '15 usuarios', 'Carta 4D', 'Video de platos', 'Pagos divididos', 'Reseñas', 'Reportes'] },
+      { id: 'business', name: 'Business', priceMonthly: 149, commissionRate: 0.5, maxLocales: null, maxUsers: null, featureKeys: ['menu_4d', 'product_video', 'split_payments', 'reviews', 'reports', 'priority_support'], features: ['Locales ilimitados', 'Usuarios ilimitados', 'Multi-local sin límite', 'Soporte prioritario'] },
     ],
     subscription: { restaurantId, planId: 'pro', status: 'active', currentPeriodEnd: new Date(Date.now() + 2592000000).toISOString() },
     movements: [],
@@ -772,6 +772,53 @@ class StoreService {
     if (error) throw error;
     const { data } = this.sb.storage.from('product-media').getPublicUrl(path);
     return data.publicUrl;
+  }
+
+  async uploadProductModel(file) {
+    if (!file || !(file instanceof Blob)) throw new Error('Archivo inválido');
+    const MAX_BYTES = 20 * 1024 * 1024;
+    const ext = String(file.name || '').toLowerCase().endsWith('.gltf') ? 'gltf' : 'glb';
+    const contentType = file.type || (ext === 'gltf' ? 'model/gltf+json' : 'model/gltf-binary');
+    if (!['model/gltf-binary', 'model/gltf+json', 'application/octet-stream'].includes(contentType)) {
+      throw new Error('Tipo no permitido: .glb o .gltf');
+    }
+    if (file.size > MAX_BYTES) throw new Error('Archivo demasiado grande (máx 20 MB)');
+    if (this.demo) {
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+    const restaurant = this.requireRestaurant();
+    const path = `${restaurant.id}/${uid()}.${ext}`;
+    const { error } = await this.sb.storage.from('product-models').upload(path, file, { upsert: false, cacheControl: '3600', contentType });
+    if (error) throw error;
+    return this.sb.storage.from('product-models').getPublicUrl(path).data.publicUrl;
+  }
+
+  async uploadProductVideo(file) {
+    if (!file || !(file instanceof Blob)) throw new Error('Archivo inválido');
+    const MAX_BYTES = 50 * 1024 * 1024;
+    const allowed = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
+    const contentType = file.type || 'video/mp4';
+    const ext = allowed[contentType];
+    if (!ext) throw new Error('Tipo no permitido: MP4, WebM o MOV');
+    if (file.size > MAX_BYTES) throw new Error('Archivo demasiado grande (máx 50 MB)');
+    if (this.demo) {
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+    const restaurant = this.requireRestaurant();
+    const path = `${restaurant.id}/${uid()}.${ext}`;
+    const { error } = await this.sb.storage.from('product-videos').upload(path, file, { upsert: false, cacheControl: '3600', contentType });
+    if (error) throw error;
+    return this.sb.storage.from('product-videos').getPublicUrl(path).data.publicUrl;
   }
 
   /* ==========================================================

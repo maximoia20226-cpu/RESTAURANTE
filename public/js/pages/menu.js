@@ -14,6 +14,7 @@ export default {
     const currency = restaurant?.currency || 'USD';
     const caps = await store.getCapabilities().catch(() => ({ features: [] }));
     const can4d = (caps.features || []).includes('menu_4d');
+    const canVideo = (caps.features || []).includes('product_video');
     const [products, categories] = await Promise.all([store.getProducts(), store.getCategories()]);
     let category = 'all';
     let query = '';
@@ -112,9 +113,11 @@ export default {
               <img id="productImagePreview" class="image-preview mt-1" src="${escapeHtml(p.imageUrl || '/public/img/logo.svg')}" alt="Vista previa">
             </div>
             ${can4d
-              ? `<div class="form-group" style="margin:0"><label class="form-label">Modelo 3D / 4D (.glb)</label><input class="form-input plain" name="modelUrl" value="${escapeHtml(p.modelUrl || '')}" placeholder="https://…/modelo.glb"><div class="form-hint">Si tiene modelo, el cliente verá el botón “Ver en 4D”.</div></div>`
+              ? `<div class="form-group" style="margin:0"><label class="form-label">Modelo 3D / 4D (.glb)</label><input class="form-input plain" name="modelUrl" value="${escapeHtml(p.modelUrl || '')}" placeholder="https://…/modelo.glb"><input type="file" id="productModelFile" accept=".glb,.gltf" class="mt-1" style="font-size:.78rem;color:var(--text-muted)"><div class="form-hint">Sube el modelo o pega una URL. El cliente verá “Ver en 4D”.</div></div>`
               : `<div class="form-group" style="margin:0"><label class="form-label">Modelo 3D / 4D (.glb)</label><div class="form-hint">La carta 4D está disponible en el plan Pro. <a href="#users">Ver planes</a>.</div><input type="hidden" name="modelUrl" value="${escapeHtml(p.modelUrl || '')}"></div>`}
-            <div class="form-group" style="margin:0"><label class="form-label">Video (opcional)</label><input class="form-input plain" name="videoUrl" value="${escapeHtml(p.videoUrl || '')}" placeholder="https://…/video.mp4"></div>
+            ${canVideo
+              ? `<div class="form-group" style="margin:0"><label class="form-label">Video del plato (opcional)</label><input class="form-input plain" id="productVideoUrl" name="videoUrl" value="${escapeHtml(p.videoUrl || '')}" placeholder="https://…/video.mp4"><input type="file" id="productVideoFile" accept="video/mp4,video/webm" class="mt-1" style="font-size:.78rem;color:var(--text-muted)"><video id="productVideoPreview" style="width:100%;max-height:160px;border-radius:10px;margin-top:8px;background:#000" controls muted playsinline ${p.videoUrl ? `src="${escapeHtml(p.videoUrl)}"` : 'hidden'}></video><div class="form-hint">MP4 o WebM, máx 50 MB. Se muestra en la carta del cliente.</div></div>`
+              : `<div class="form-group" style="margin:0"><label class="form-label">Video del plato</label><div class="form-hint">El video de platos está disponible en el plan Pro. <a href="#users">Ver planes</a>.</div><input type="hidden" name="videoUrl" value="${escapeHtml(p.videoUrl || '')}"></div>`}
             <div class="form-group" style="margin:0"><label class="form-label">Ingredientes (separados por coma)</label><input class="form-input plain" name="ingredients" value="${escapeHtml((p.ingredients || []).join(', '))}"></div>
             <div class="form-group" style="margin:0"><label class="form-label">Alérgenos (separados por coma)</label><input class="form-input plain" name="allergens" value="${escapeHtml((p.allergens || []).join(', '))}"></div>
             <div class="form-group" style="margin:0"><label class="form-label">Etiquetas</label><input class="form-input plain" name="tags" value="${escapeHtml((p.tags || []).join(', '))}" placeholder="popular, vegetariana"></div>
@@ -148,6 +151,38 @@ export default {
           preview.src = url;
           toast('Imagen subida', 'success');
         } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+      });
+
+      overlay.querySelector('#productModelFile')?.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          loading(true);
+          const url = await store.uploadProductModel(file);
+          overlay.querySelector('input[name=modelUrl]').value = url;
+          toast('Modelo 4D subido', 'success');
+        } catch (err) { toast(err.message, 'error'); e.target.value = ''; }
+        finally { loading(false); }
+      });
+
+      const videoUrlInput = overlay.querySelector('#productVideoUrl');
+      const videoPreview = overlay.querySelector('#productVideoPreview');
+      videoUrlInput?.addEventListener('input', () => {
+        if (!videoPreview) return;
+        videoPreview.src = videoUrlInput.value;
+        videoPreview.hidden = !videoUrlInput.value;
+      });
+      overlay.querySelector('#productVideoFile')?.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          loading(true);
+          const url = await store.uploadProductVideo(file);
+          if (videoUrlInput) videoUrlInput.value = url;
+          if (videoPreview) { videoPreview.src = url; videoPreview.hidden = false; }
+          toast('Video subido', 'success');
+        } catch (err) { toast(err.message, 'error'); e.target.value = ''; }
         finally { loading(false); }
       });
 
