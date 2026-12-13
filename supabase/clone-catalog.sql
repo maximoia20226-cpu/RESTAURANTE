@@ -63,9 +63,9 @@ begin
     and not exists (select 1 from public.products x where x.restaurant_id = p_target and lower(x.name) = lower(pr.name));
   get diagnostics v_prods = row_count;
 
-  -- Inventario.
-  insert into public.inventory_items (restaurant_id, name, stock, min_stock, unit, cost, status)
-  select p_target, i.name, i.stock, i.min_stock, i.unit, i.cost, i.status
+  -- Inventario (status es columna generada).
+  insert into public.inventory_items (restaurant_id, name, stock, min_stock, unit, cost)
+  select p_target, i.name, i.stock, i.min_stock, i.unit, i.cost
   from public.inventory_items i
   where i.restaurant_id = p_source
     and not exists (select 1 from public.inventory_items x where x.restaurant_id = p_target and lower(x.name) = lower(i.name));
