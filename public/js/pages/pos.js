@@ -1,5 +1,5 @@
 import { store } from '../store.js';
-import { openCheckout } from '../checkout.js';
+import { openCheckout, PAYMENT_METHODS } from '../checkout.js';
 import {
   $, $$, escapeHtml, money, pageHeader, toast, loading, confirmDialog, emptyState,
 } from '../ui.js';
@@ -30,11 +30,15 @@ export default {
     let query = '';
     let tipRate = 0;
     let discount = 0;
+    let usdRate = store.getUsdRate();
+    const canManageRate = ctx.can('owner', 'admin');
+    const formatBs = (usd) => `Bs. ${(Number(usd) * usdRate).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
     const selectedTable = localStorage.getItem(tableKey()) || '';
 
     container.innerHTML = `
       ${pageHeader('Punto de venta', 'Crea pedidos para mesa o para llevar', `
+        <span class="badge badge-soft" id="posClock" style="font-variant-numeric:tabular-nums">--:--:--</span>
         <button class="btn btn-secondary" id="posClear">Vaciar carrito</button>
       `)}
       <div class="pos-layout">
@@ -73,6 +77,7 @@ export default {
             <div class="summary-row"><span>Propina</span><span id="posTip">${money(0, currency)}</span></div>
             <div class="summary-row"><span>Descuento</span><span id="posDiscount">-${money(0, currency)}</span></div>
             <div class="summary-row total"><span>Total</span><span id="posTotal">${money(0, currency)}</span></div>
+            <div class="summary-row" style="justify-content:flex-end"><span id="posTotalBs" class="text-muted" style="font-size:.8rem">≈ ${formatBs(0)}</span></div>
           </div>
           <div class="pos-cart-actions">
             <div class="pos-cart-fields">
@@ -88,6 +93,15 @@ export default {
               <div class="form-grid" style="gap:8px">
                 <input class="form-input plain" id="posDiscountInput" type="number" min="0" step="0.01" value="0" placeholder="Descuento" style="padding:9px 11px;font-size:.8rem">
                 <input class="form-input plain" id="posNotes" placeholder="Nota para cocina" style="padding:9px 11px;font-size:.8rem">
+              </div>
+              <div class="form-grid" style="gap:8px">
+                <select class="form-select" id="posPayMethod" style="padding:9px 11px;font-size:.8rem">
+                  ${PAYMENT_METHODS.map(([v, l]) => `<option value="${v}">Pago: ${l}</option>`).join('')}
+                </select>
+                ${canManageRate ? `<div style="display:flex;gap:6px">
+                  <input class="form-input plain" id="posUsdRate" type="number" min="0" step="0.01" value="${usdRate || ''}" placeholder="Tasa Bs/USD" style="padding:9px 11px;font-size:.8rem">
+                  <button class="btn btn-secondary btn-sm" id="posSaveRate" type="button" title="Guardar tasa del dólar">💾</button>
+                </div>` : ''}
               </div>
             </div>
             <div class="pos-cart-buttons">
@@ -158,6 +172,8 @@ export default {
       $('#posTip').textContent = money(totals.tip, currency);
       $('#posDiscount').textContent = `-${money(totals.discount, currency)}`;
       $('#posTotal').textContent = money(totals.total, currency);
+      const bsEl = $('#posTotalBs');
+      if (bsEl) bsEl.textContent = usdRate ? `≈ ${formatBs(totals.total)}` : 'Configura la tasa del dólar';
       saveCart();
     };
 
@@ -193,7 +209,7 @@ export default {
         toast(`Pedido creado${tableId ? ' y mesa ocupada' : ''}`, 'success');
         if (payNow) {
           const order = await store.getOrder(orderId);
-          await openCheckout(order, { currency, onDone: () => ctx.refresh() });
+          await openCheckout(order, { currency, defaultMethod: $('#posPayMethod')?.value || null, onDone: () => ctx.refresh() });
         }
         ctx.refreshBadges();
       } catch (err) {
@@ -239,6 +255,17 @@ export default {
     $('#posDiscountInput').addEventListener('input', (e) => { discount = Number(e.target.value || 0); renderCart(); });
     $('#posCreate').addEventListener('click', () => createOrder(false));
     $('#posCreatePay')?.addEventListener('click', () => createOrder(true));
+    $('#posSaveRate')?.addEventListener('click', async () => {
+      const value = Number($('#posUsdRate').value || 0);
+      if (!(value > 0)) { toast('Escribe una tasa válida (Bs por dólar)', 'error'); return; }
+      try {
+        loading(true);
+        usdRate = await store.updateUsdRate(value);
+        toast(`Tasa actualizada: Bs. ${value} por dólar`, 'success');
+        renderCart();
+      } catch (err) { toast(err.message, 'error'); }
+      finally { loading(false); }
+    });
     $('#posClear').addEventListener('click', async () => {
       if (!cart.length) return;
       const ok = await confirmDialog('Vaciar carrito', '¿Quitar todos los productos del pedido?', 'Vaciar', true);
@@ -246,6 +273,16 @@ export default {
       cart = []; renderCart();
     });
 
-    return () => {};
+    const clockEl = $('#posClock');
+    const tick = () => { if (clockEl) clockEl.textContent = new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+    tick();
+    const clockTimer = setInterval(tick, 1000);
+    const unsubRate = store.onChange(({ event }) => {
+      if (event !== 'restaurant') return;
+      const next = store.getUsdRate();
+      if (next !== usdRate) { usdRate = next; const input = $('#posUsdRate'); if (input) input.value = usdRate; renderCart(); }
+    });
+
+    return () => { clearInterval(clockTimer); unsubRate?.(); };
   },
 };

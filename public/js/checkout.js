@@ -8,8 +8,9 @@ const METHODS = [
   ['qr', 'QR / billetera'],
   ['online', 'Pago en línea'],
 ];
+export const PAYMENT_METHODS = METHODS;
 
-export async function openCheckout(order, { onDone = null, currency = null } = {}) {
+export async function openCheckout(order, { onDone = null, currency = null, defaultMethod = null } = {}) {
   const curr = currency || store.getRestaurant()?.currency || 'USD';
   const caps = await store.getCapabilities().catch(() => ({ features: [] }));
   const canSplit = (caps.features || []).includes('split_payments');
@@ -100,6 +101,10 @@ export async function openCheckout(order, { onDone = null, currency = null } = {
         if (input) input.value = btn.dataset.amount;
       });
     });
+    if (defaultMethod) {
+      const sel = overlay.querySelector('#payMethod');
+      if (sel) sel.value = defaultMethod;
+    }
 
     const submit = async () => {
       if (busy) return;

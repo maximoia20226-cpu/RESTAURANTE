@@ -578,6 +578,18 @@ class StoreService {
         ...(table === 'order_items' ? {} : { filter: `restaurant_id=eq.${restaurantId}` }),
       }, (payload) => emit('realtime', { table, payload }));
     }
+    // Tasa del dólar y ajustes del local: se sincronizan entre dispositivos.
+    channel = channel.on('postgres_changes', {
+      event: 'UPDATE', schema: 'public', table: 'restaurants', filter: `id=eq.${restaurantId}`,
+    }, (payload) => {
+      if (payload.new?.id === restaurantId) {
+        const row = toCamel(payload.new);
+        this.state.restaurant = { ...this.state.restaurant, ...row };
+        const entry = (this.state.restaurants || []).find((r) => r.id === restaurantId);
+        if (entry) Object.assign(entry, row);
+        emit('restaurant', { id: restaurantId });
+      }
+    });
     realtimeChannel = channel.subscribe();
   }
 
@@ -884,6 +896,29 @@ class StoreService {
     });
     if (error) throw error;
     return toCamel(data);
+  }
+
+  getUsdRate() {
+    return Number(this.state.restaurant?.settings?.usdRate || 0);
+  }
+
+  async updateUsdRate(rate) {
+    const restaurant = this.requireRestaurant();
+    const value = Math.max(0, Number(rate) || 0);
+    const settings = { ...(restaurant.settings || {}), usdRate: value, usdRateUpdatedAt: nowIso() };
+    if (this.demo) {
+      this.db.restaurant.settings = settings;
+      this.state.restaurant = { ...this.state.restaurant, settings };
+      saveDemo(this.db); emit('restaurant', { id: restaurant.id }); return value;
+    }
+    const { error } = await this.sb.from('restaurants').update({ settings }).eq('id', restaurant.id);
+    if (error) throw error;
+    this.state.restaurant = { ...this.state.restaurant, settings };
+    const entry = (this.state.restaurants || []).find((r) => r.id === restaurant.id);
+    if (entry) entry.settings = settings;
+    this._caps = null; this._capsRestaurantId = null;
+    emit('restaurant', { id: restaurant.id });
+    return value;
   }
 
   async getOrder(id) {
