@@ -1361,16 +1361,21 @@ class StoreService {
     }
 
     const session = (await this.sb.auth.getSession()).data.session;
-    const res = await fetch(`${CONFIG.supabaseUrl}/functions/v1/admin-create-user`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: CONFIG.supabaseAnonKey,
-        Authorization: `Bearer ${session?.access_token || ''}`,
-      },
-      body: JSON.stringify({ email, password, fullName, role, restaurantId: restaurant.id }),
-    });
-    const data = await res.json();
+    let res;
+    try {
+      res = await fetch(`${CONFIG.supabaseUrl}/functions/v1/admin-create-user`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: CONFIG.supabaseAnonKey,
+          Authorization: `Bearer ${session?.access_token || ''}`,
+        },
+        body: JSON.stringify({ email, password, fullName, role, restaurantId: restaurant.id }),
+      });
+    } catch {
+      throw new Error('No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.');
+    }
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'No se pudo crear el usuario');
     emit(); return data;
   }

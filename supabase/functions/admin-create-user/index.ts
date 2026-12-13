@@ -20,7 +20,10 @@ function allowedOrigins(): string[] {
 function corsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get('origin') || '';
   const allow = allowedOrigins();
-  const allowOrigin = origin && allow.includes(origin) ? origin : 'null';
+  // Además de ALLOWED_ORIGINS, acepta despliegues de Vercel y desarrollo local.
+  const extra = /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)
+    || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const allowOrigin = origin && (allow.includes(origin) || extra) ? origin : 'null';
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
