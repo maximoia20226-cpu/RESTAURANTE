@@ -465,7 +465,7 @@ function openProduct(product) {
   let qty = 1;
 
   const media = product.modelUrl
-    ? `<model-viewer src="${escapeHtml(product.modelUrl)}" alt="${escapeHtml(product.name)}" camera-controls auto-rotate ar ar-modes="webxr scene-viewer quick-look" shadow-intensity="1" exposure="1" loading="lazy"></model-viewer>`
+    ? `<model-viewer src="${escapeHtml(product.modelUrl)}" alt="${escapeHtml(product.name)}" camera-controls auto-rotate ar ar-modes="webxr scene-viewer quick-look" shadow-intensity="1.4" shadow-softness="0.85" exposure="1.15" tone-mapping="aces" camera-orbit="30deg 68deg auto" min-camera-orbit="auto 0deg auto" max-camera-orbit="auto 89deg auto" field-of-view="28deg" interaction-prompt="none" loading="lazy"></model-viewer>`
     : product.videoUrl
       ? `<video src="${escapeHtml(product.videoUrl)}" controls playsinline poster="${escapeHtml(assetUrl(product.imageUrl, ''))}"></video>`
       : `<img src="${escapeHtml(assetUrl(product.imageUrl))}" alt="${escapeHtml(product.name)}">`;
