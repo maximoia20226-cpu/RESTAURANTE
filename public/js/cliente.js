@@ -465,7 +465,10 @@ function openProduct(product) {
   let qty = 1;
 
   const media = product.modelUrl
-    ? `<model-viewer src="${escapeHtml(product.modelUrl)}" alt="${escapeHtml(product.name)}" camera-controls auto-rotate ar ar-modes="webxr scene-viewer quick-look" shadow-intensity="1.4" shadow-softness="0.85" exposure="1.15" tone-mapping="aces" interaction-prompt="none" touch-action="pan-y" loading="lazy"></model-viewer>`
+    ? `<div style="position:relative">
+         <model-viewer src="${escapeHtml(product.modelUrl)}" alt="${escapeHtml(product.name)}" camera-controls auto-rotate ar ar-modes="webxr scene-viewer quick-look" shadow-intensity="1.4" shadow-softness="0.85" exposure="1.15" tone-mapping="aces" interaction-prompt="none" touch-action="pan-y" loading="lazy"></model-viewer>
+         <button type="button" id="expandModelBtn" aria-label="Ver el modelo en pantalla completa" style="position:absolute;top:10px;right:10px;z-index:2;border:0;border-radius:10px;padding:7px 10px;background:rgba(10,12,18,.62);color:#fff;font-size:.75rem;cursor:pointer">⤢ Pantalla completa</button>
+       </div>`
     : product.videoUrl
       ? `<video src="${escapeHtml(product.videoUrl)}" controls playsinline poster="${escapeHtml(assetUrl(product.imageUrl, ''))}"></video>`
       : `<img src="${escapeHtml(assetUrl(product.imageUrl))}" alt="${escapeHtml(product.name)}">`;
@@ -513,6 +516,8 @@ function openProduct(product) {
     $('#detailTotal').textContent = money(product.price * qty, state.currency);
   };
 
+  overlay.querySelector('#expandModelBtn')?.addEventListener('click', () => openModelFullscreen(product));
+
   overlay.querySelector('#qtyMinus').addEventListener('click', () => { qty = Math.max(1, qty - 1); refresh(); });
   overlay.querySelector('#qtyPlus').addEventListener('click', () => { qty = Math.min(20, qty + 1); refresh(); });
   overlay.querySelector('#addDetailBtn').addEventListener('click', () => {
@@ -520,6 +525,30 @@ function openProduct(product) {
     addToCart(product, qty, $('#detailNote').value.trim());
     modal.close();
     toast(`${qty}× ${product.name} agregado`, 'success', 1600);
+  });
+}
+
+/* ============================================================
+   VISTA 4D A PANTALLA COMPLETA
+   ============================================================ */
+function openModelFullscreen(product) {
+  document.getElementById('modelFullscreen')?.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'modelFullscreen';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:10000;background:radial-gradient(circle at 50% 35%, #f7f8fa, #d9dde5 75%);display:flex;flex-direction:column';
+  wrap.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 8px">
+      <strong style="color:#1b2330;font-size:.95rem">${escapeHtml(product.name)} · Vista 4D</strong>
+      <button type="button" id="closeModelFullscreen" aria-label="Cerrar" style="border:0;border-radius:50%;width:38px;height:38px;font-size:1.2rem;background:#1b2330;color:#fff;cursor:pointer">×</button>
+    </div>
+    <model-viewer src="${escapeHtml(product.modelUrl)}" alt="${escapeHtml(product.name)}" camera-controls auto-rotate ar ar-modes="webxr scene-viewer quick-look" shadow-intensity="1.4" shadow-softness="0.85" exposure="1.15" tone-mapping="aces" interaction-prompt="none" touch-action="pan-y" style="flex:1;width:100%;min-height:0"></model-viewer>
+    <p style="margin:0;padding:8px 14px calc(12px + env(safe-area-inset-bottom));text-align:center;color:#4b5563;font-size:.75rem">Gira el modelo con el dedo · “Ver en tu espacio” lo muestra en AR</p>
+  `;
+  document.body.appendChild(wrap);
+  document.body.style.overflow = 'hidden';
+  wrap.querySelector('#closeModelFullscreen').addEventListener('click', () => {
+    wrap.remove();
+    document.body.style.overflow = '';
   });
 }
 
