@@ -352,7 +352,8 @@ function renderShell() {
   $('#trackerCallWaiter').addEventListener('click', () => callWaiter('Asistencia'));
   $('#trackerRequestBill').addEventListener('click', () => requestBill());
   $('#payOnlineBtn').addEventListener('click', openPayment);
-  $('#splitBillBtn').addEventListener('click', openSplitBill);
+  if (planAllows('splitPayments')) $('#splitBillBtn').addEventListener('click', openSplitBill);
+  else { const splitBtn = $('#splitBillBtn'); if (splitBtn) splitBtn.hidden = true; }
   $('#submitReviewBtn').addEventListener('click', submitReview);
   $$('#reviewStars button').forEach((btn) => {
     btn.addEventListener('click', () => setReviewStars(Number(btn.dataset.star)));
@@ -764,6 +765,12 @@ function isOrderPaid(tracking = state.tracking) {
     || (total > 0 && paid >= total);
 }
 
+function planAllows(name) {
+  const features = state.restaurant?.features;
+  if (!features || features[name] === undefined) return true;
+  return features[name] !== false;
+}
+
 function updateWaiterActions() {
   const disabled = !hasTable() || state.saleClosed || state.paidMenuClosed || isOrderPaid();
   ['#callWaiterBtn', '#billBtn', '#trackerCallWaiter', '#trackerRequestBill', '#splitBillBtn']
@@ -864,7 +871,7 @@ function renderTracker() {
   }
 
   const reviewCard = $('#reviewCard');
-  const reviewable = step >= 3 && !isReviewed(order.id) && !order.reviewedAt;
+  const reviewable = planAllows('reviews') && step >= 3 && !isReviewed(order.id) && !order.reviewedAt;
   reviewCard.hidden = !reviewable;
   if (reviewable) {
     $('#reviewComment').value = localStorage.getItem(`rp_v2_review_comment_${order.id}`) || '';

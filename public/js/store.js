@@ -217,9 +217,9 @@ function createDemoData() {
     profiles,
     memberships,
     plans: [
-      { id: 'free', name: 'Free', priceMonthly: 0, commissionRate: 3, maxLocales: 1, maxUsers: 3, features: ['1 local', '3 usuarios', 'Carta QR', 'Pedidos', 'Cocina'] },
-      { id: 'pro', name: 'Pro', priceMonthly: 49, commissionRate: 1.5, maxLocales: 3, maxUsers: 15, features: ['3 locales', '15 usuarios', 'Carta 4D', 'Pagos divididos', 'Reseñas', 'Reportes'] },
-      { id: 'business', name: 'Business', priceMonthly: 149, commissionRate: 0.5, maxLocales: null, maxUsers: null, features: ['Locales ilimitados', 'Usuarios ilimitados', 'Multi-local sin límite', 'Soporte prioritario'] },
+      { id: 'free', name: 'Free', priceMonthly: 0, commissionRate: 3, maxLocales: 1, maxUsers: 3, featureKeys: [], features: ['1 local', '3 usuarios', 'Carta QR', 'Pedidos', 'Cocina'] },
+      { id: 'pro', name: 'Pro', priceMonthly: 49, commissionRate: 1.5, maxLocales: 3, maxUsers: 15, featureKeys: ['menu_4d', 'split_payments', 'reviews', 'reports'], features: ['3 locales', '15 usuarios', 'Carta 4D', 'Pagos divididos', 'Reseñas', 'Reportes'] },
+      { id: 'business', name: 'Business', priceMonthly: 149, commissionRate: 0.5, maxLocales: null, maxUsers: null, featureKeys: ['menu_4d', 'split_payments', 'reviews', 'reports', 'priority_support'], features: ['Locales ilimitados', 'Usuarios ilimitados', 'Multi-local sin límite', 'Soporte prioritario'] },
     ],
     subscription: { restaurantId, planId: 'pro', status: 'active', currentPeriodEnd: new Date(Date.now() + 2592000000).toISOString() },
     movements: [],
@@ -486,6 +486,7 @@ class StoreService {
   }
 
   async loadSupabaseContext(user) {
+    this._caps = null; this._capsRestaurantId = null;
     const [{ data: profile }, { data: memberships }, platformAdminResult] = await Promise.all([
       this.sb.from('profiles').select('*').eq('id', user.id).maybeSingle(),
       this.sb.from('memberships').select('*, restaurants(*)').eq('user_id', user.id).eq('active', true),
@@ -552,6 +553,7 @@ class StoreService {
     if (!restaurant) return;
     localStorage.setItem(RESTAURANT_KEY, id);
     this.state.restaurant = restaurant;
+    this._caps = null; this._capsRestaurantId = null;
     const { data: row } = await this.sb.from('memberships').select('*')
       .eq('restaurant_id', id).eq('user_id', this.state.user.id).eq('active', true).maybeSingle();
     this.state.membership = row ? { id: row.id, role: row.role, active: row.active } : { id: null, role: 'owner', active: true };
@@ -1472,6 +1474,22 @@ class StoreService {
     return toCamel(data);
   }
 
+  async getCapabilities() {
+    const restaurant = this.requireRestaurant();
+    if (this.demo) {
+      const planId = this.db.subscription?.planId || restaurant.plan || 'pro';
+      const plan = this.db.plans.find((p) => p.id === planId) || {};
+      return { planId, planName: plan.name || planId, features: plan.featureKeys || [] };
+    }
+    if (this._caps && this._capsRestaurantId === restaurant.id) return this._caps;
+    const { data, error } = await this.sb.rpc('plan_capabilities', { p_restaurant_id: restaurant.id });
+    if (error) return { planId: null, planName: '', features: [] };
+    const caps = toCamel(data);
+    this._caps = caps;
+    this._capsRestaurantId = restaurant.id;
+    return caps;
+  }
+
   async updatePlan(planId) {
     if (!this.demo && !this.isPlatformAdmin()) throw new Error('Solo el administrador de la plataforma puede cambiar el plan');
     if (this.demo && !this.canManageLocales()) throw new Error('Solo un propietario o administrador puede cambiar el plan');
@@ -1490,6 +1508,7 @@ class StoreService {
       this.db.restaurant.plan = planId;
       this.state.subscription = { ...this.db.subscription };
       this.state.restaurant = { ...this.state.restaurant, plan: planId };
+      this._caps = null; this._capsRestaurantId = null;
       saveDemo(this.db); emit(); return this.state.subscription;
     }
     const { data, error } = await this.sb.from('subscriptions')
@@ -1498,6 +1517,7 @@ class StoreService {
     await this.sb.from('restaurants').update({ plan: planId }).eq('id', restaurant.id);
     this.state.subscription = toCamel(data);
     this.state.restaurant = { ...this.state.restaurant, plan: planId };
+    this._caps = null; this._capsRestaurantId = null;
     emit(); return this.state.subscription;
   }
 

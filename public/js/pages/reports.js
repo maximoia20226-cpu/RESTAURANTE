@@ -1,7 +1,7 @@
 import { store } from '../store.js';
 import {
   $, escapeHtml, money, pageHeader, downloadCsv, formatDate, toast,
-  statusLabel, statusClass, emptyState, number,
+  statusLabel, statusClass, emptyState, number, planUpsell,
 } from '../ui.js';
 
 function startOfDay(d = new Date()) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
@@ -20,6 +20,14 @@ export default {
   async render(container, ctx) {
     const restaurant = store.getRestaurant();
     const currency = restaurant?.currency || 'USD';
+    const caps = await store.getCapabilities().catch(() => ({ features: [] }));
+    if (!(caps.features || []).includes('reports')) {
+      container.innerHTML = `
+        ${pageHeader('Reportes y estadísticas', 'Ventas reales calculadas desde los pedidos')}
+        ${planUpsell('Reportes disponibles en Pro', 'Consulta ventas, ticket promedio, productos más vendidos y exporta CSV con el plan Pro.', 'Pro')}
+      `;
+      return;
+    }
     const allOrders = await store.getOrders({ limit: 1000 });
     const products = await store.getProducts();
     let period = '7dias';

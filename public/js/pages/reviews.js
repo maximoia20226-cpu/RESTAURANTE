@@ -1,11 +1,19 @@
 import { store } from '../store.js';
 import {
   $, $$, escapeHtml, pageHeader, stars, timeAgo, emptyState, confirmDialog,
-  toast, loading, formatDate,
+  toast, loading, formatDate, planUpsell,
 } from '../ui.js';
 
 export default {
   async render(container, ctx) {
+    const caps = await store.getCapabilities().catch(() => ({ features: [] }));
+    if (!(caps.features || []).includes('reviews')) {
+      container.innerHTML = `
+        ${pageHeader('Reseñas de clientes', 'Lo que opinan de tu restaurante')}
+        ${planUpsell('Reseñas disponibles en Pro', 'Recibe calificaciones y comentarios de tus clientes con el plan Pro.', 'Pro')}
+      `;
+      return;
+    }
     const reviews = await store.getReviews();
     let filter = 'all';
 

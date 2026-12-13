@@ -114,6 +114,16 @@ export function emptyState(icon, title, text = '', action = '') {
   </div>`;
 }
 
+export function planUpsell(title, text = '', requiredPlan = 'Pro') {
+  return `<div class="settings-card" style="max-width:560px;margin:24px auto;text-align:center">
+    <div style="font-size:2.2rem">🔒</div>
+    <h3>${escapeHtml(title)}</h3>
+    <p>${escapeHtml(text)}</p>
+    <p class="form-hint">Disponible en el plan ${escapeHtml(requiredPlan)}.</p>
+    <a class="btn btn-primary" href="#users">Ver planes</a>
+  </div>`;
+}
+
 export function pageHeader(title, subtitle = '', actions = '') {
   return `<div class="page-header">
     <div>

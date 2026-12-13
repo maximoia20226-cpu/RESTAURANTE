@@ -12,6 +12,8 @@ export default {
   async render(container, ctx) {
     const restaurant = store.getRestaurant();
     const currency = restaurant?.currency || 'USD';
+    const caps = await store.getCapabilities().catch(() => ({ features: [] }));
+    const can4d = (caps.features || []).includes('menu_4d');
     const [products, categories] = await Promise.all([store.getProducts(), store.getCategories()]);
     let category = 'all';
     let query = '';
@@ -109,7 +111,9 @@ export default {
               <input type="file" id="productImageFile" accept="image/png,image/jpeg,image/webp" class="mt-1" style="font-size:.78rem;color:var(--text-muted)">
               <img id="productImagePreview" class="image-preview mt-1" src="${escapeHtml(p.imageUrl || '/public/img/logo.svg')}" alt="Vista previa">
             </div>
-            <div class="form-group" style="margin:0"><label class="form-label">Modelo 3D / 4D (.glb)</label><input class="form-input plain" name="modelUrl" value="${escapeHtml(p.modelUrl || '')}" placeholder="https://…/modelo.glb"><div class="form-hint">Si tiene modelo, el cliente verá el botón “Ver en 4D”.</div></div>
+            ${can4d
+              ? `<div class="form-group" style="margin:0"><label class="form-label">Modelo 3D / 4D (.glb)</label><input class="form-input plain" name="modelUrl" value="${escapeHtml(p.modelUrl || '')}" placeholder="https://…/modelo.glb"><div class="form-hint">Si tiene modelo, el cliente verá el botón “Ver en 4D”.</div></div>`
+              : `<div class="form-group" style="margin:0"><label class="form-label">Modelo 3D / 4D (.glb)</label><div class="form-hint">La carta 4D está disponible en el plan Pro. <a href="#users">Ver planes</a>.</div><input type="hidden" name="modelUrl" value="${escapeHtml(p.modelUrl || '')}"></div>`}
             <div class="form-group" style="margin:0"><label class="form-label">Video (opcional)</label><input class="form-input plain" name="videoUrl" value="${escapeHtml(p.videoUrl || '')}" placeholder="https://…/video.mp4"></div>
             <div class="form-group" style="margin:0"><label class="form-label">Ingredientes (separados por coma)</label><input class="form-input plain" name="ingredients" value="${escapeHtml((p.ingredients || []).join(', '))}"></div>
             <div class="form-group" style="margin:0"><label class="form-label">Alérgenos (separados por coma)</label><input class="form-input plain" name="allergens" value="${escapeHtml((p.allergens || []).join(', '))}"></div>

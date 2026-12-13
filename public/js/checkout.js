@@ -11,6 +11,8 @@ const METHODS = [
 
 export async function openCheckout(order, { onDone = null, currency = null } = {}) {
   const curr = currency || store.getRestaurant()?.currency || 'USD';
+  const caps = await store.getCapabilities().catch(() => ({ features: [] }));
+  const canSplit = (caps.features || []).includes('split_payments');
   let payments = [];
   try { payments = await store.getPayments(order.id); } catch { payments = order.payments || []; }
   let busy = false;
@@ -57,13 +59,14 @@ export async function openCheckout(order, { onDone = null, currency = null } = {
           <div class="form-grid">
             <div class="form-group" style="margin:0">
               <label class="form-label">Monto a cobrar</label>
-              <input class="form-input plain" id="payAmount" type="number" min="0.01" step="0.01" value="${remaining.toFixed(2)}" required>
+              <input class="form-input plain" id="payAmount" type="number" min="0.01" step="0.01" value="${remaining.toFixed(2)}" ${canSplit ? 'required' : 'readonly'}>
             </div>
             <div class="form-group" style="margin:0">
               <label class="form-label">Método</label>
               <select class="form-select" id="payMethod">${METHODS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
             </div>
           </div>
+          ${canSplit ? `
           <div class="form-group" style="margin:12px 0 0">
             <label class="form-label">Etiqueta del pago (opcional)</label>
             <input class="form-input plain" id="payLabel" placeholder="Ej. Persona 1, mitad de la cuenta…">
@@ -72,7 +75,8 @@ export async function openCheckout(order, { onDone = null, currency = null } = {
             <button type="button" class="btn btn-secondary btn-sm" data-amount="${remaining.toFixed(2)}">Saldo completo</button>
             <button type="button" class="btn btn-secondary btn-sm" data-amount="${(remaining / 2).toFixed(2)}">Mitad</button>
             <button type="button" class="btn btn-secondary btn-sm" data-amount="${(remaining / 3).toFixed(2)}">Un tercio</button>
-          </div>
+          </div>` : `
+          <div class="form-hint" style="margin-top:10px">Se cobra el saldo completo. Los pagos divididos están disponibles en el plan Pro.</div>`}
         </form>
       `}
     `;
@@ -99,9 +103,9 @@ export async function openCheckout(order, { onDone = null, currency = null } = {
 
     const submit = async () => {
       if (busy) return;
-      const amount = Number($('#payAmount')?.value || 0);
+      const amount = canSplit ? Number($('#payAmount')?.value || 0) : getRemaining();
       const method = $('#payMethod')?.value || 'cash';
-      const label = $('#payLabel')?.value?.trim() || null;
+      const label = canSplit ? ($('#payLabel')?.value?.trim() || null) : null;
       if (!amount || amount <= 0) { toast('Escribe un monto válido', 'error'); return; }
       if (amount > getRemaining() + 0.009) { toast('El monto supera el saldo pendiente', 'error'); return; }
       busy = true;
