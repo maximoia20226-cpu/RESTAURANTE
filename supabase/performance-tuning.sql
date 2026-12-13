@@ -117,4 +117,34 @@ $$;
 
 grant execute on function public.restaurant_sales_summary(uuid, timestamptz, timestamptz, int) to authenticated;
 
+-- Claves foráneas sin índice (hallazgos de Supabase Advisors).
+create index if not exists idx_inventory_movements_created_by on public.inventory_movements(created_by);
+create index if not exists idx_inventory_movements_item on public.inventory_movements(item_id);
+create index if not exists idx_inventory_movements_order on public.inventory_movements(order_id);
+create index if not exists idx_inventory_movements_restaurant on public.inventory_movements(restaurant_id);
+create index if not exists idx_orders_created_by on public.orders(created_by);
+create index if not exists idx_orders_session on public.orders(session_id);
+create index if not exists idx_payments_created_by on public.payments(created_by);
+create index if not exists idx_payments_restaurant on public.payments(restaurant_id);
+create index if not exists idx_products_category on public.products(category_id);
+create index if not exists idx_purchases_created_by on public.purchases(created_by);
+create index if not exists idx_push_events_restaurant on public.push_notification_events(restaurant_id);
+create index if not exists idx_tables_current_order on public.restaurant_tables(current_order_id);
+create index if not exists idx_reviews_table on public.reviews(table_id);
+create index if not exists idx_audit_actor on public.security_audit_log(actor);
+create index if not exists idx_subscriptions_plan on public.subscriptions(plan_id);
+create index if not exists idx_table_sessions_closed_by on public.table_sessions(closed_by);
+create index if not exists idx_waiter_calls_order on public.waiter_calls(order_id);
+create index if not exists idx_waiter_calls_resolved_by on public.waiter_calls(resolved_by);
+create index if not exists idx_waiter_calls_table on public.waiter_calls(table_id);
+
+-- search_path mutable (hallazgo de Advisors).
+create or replace function public.set_updated_at()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
 notify pgrst, 'reload schema';
