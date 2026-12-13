@@ -375,8 +375,8 @@ html { scroll-behavior: smooth; }
 
 .product-detail-media model-viewer {
   width: 100%;
-  height: 260px;
-  background: radial-gradient(circle at 50% 40%, #2a2f3f, #14161f 70%);
+  height: 280px;
+  background: radial-gradient(circle at 50% 32%, #f7f8fa, #d9dde5 72%);
 }
 
 .product-detail-media video {
