@@ -35,7 +35,7 @@ where id = 'pro';
 update public.plans set
   max_locales = null,
   max_users = null,
-  features = '["Locales ilimitados","Usuarios ilimitados","SaaS multi-local","API","Soporte prioritario"]'::jsonb
+  features = '["Locales ilimitados","Usuarios ilimitados","Multi-local sin límite","Soporte prioritario"]'::jsonb
 where id = 'business';
 
 -- Plan vigente de un local (suscripción primero, luego restaurants.plan).

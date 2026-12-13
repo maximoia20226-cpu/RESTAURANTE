@@ -5,9 +5,9 @@
 
 -- Planes
 insert into public.plans (id, name, price_monthly, commission_rate, features) values
-  ('free', 'Free', 0, 3.0, '["1 local","Carta QR","Pedidos","Cocina"]'::jsonb),
-  ('pro', 'Pro', 49, 1.5, '["3 locales","Carta 4D","Pagos divididos","Reseñas","Reportes"]'::jsonb),
-  ('business', 'Business', 149, 0.5, '["Locales ilimitados","SaaS multi-local","API","Soporte prioritario"]'::jsonb)
+  ('free', 'Free', 0, 3.0, '["1 local","3 usuarios","Carta QR","Pedidos","Cocina"]'::jsonb),
+  ('pro', 'Pro', 49, 1.5, '["3 locales","15 usuarios","Carta 4D","Pagos divididos","Reseñas","Reportes"]'::jsonb),
+  ('business', 'Business', 149, 0.5, '["Locales ilimitados","Usuarios ilimitados","Multi-local sin límite","Soporte prioritario"]'::jsonb)
 on conflict (id) do update
 set name = excluded.name, price_monthly = excluded.price_monthly,
     commission_rate = excluded.commission_rate, features = excluded.features;

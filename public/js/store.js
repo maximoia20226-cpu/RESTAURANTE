@@ -219,7 +219,7 @@ function createDemoData() {
     plans: [
       { id: 'free', name: 'Free', priceMonthly: 0, commissionRate: 3, maxLocales: 1, maxUsers: 3, features: ['1 local', '3 usuarios', 'Carta QR', 'Pedidos', 'Cocina'] },
       { id: 'pro', name: 'Pro', priceMonthly: 49, commissionRate: 1.5, maxLocales: 3, maxUsers: 15, features: ['3 locales', '15 usuarios', 'Carta 4D', 'Pagos divididos', 'Reseñas', 'Reportes'] },
-      { id: 'business', name: 'Business', priceMonthly: 149, commissionRate: 0.5, maxLocales: null, maxUsers: null, features: ['Locales ilimitados', 'Usuarios ilimitados', 'SaaS multi-local', 'API', 'Soporte prioritario'] },
+      { id: 'business', name: 'Business', priceMonthly: 149, commissionRate: 0.5, maxLocales: null, maxUsers: null, features: ['Locales ilimitados', 'Usuarios ilimitados', 'Multi-local sin límite', 'Soporte prioritario'] },
     ],
     subscription: { restaurantId, planId: 'pro', status: 'active', currentPeriodEnd: new Date(Date.now() + 2592000000).toISOString() },
     movements: [],
