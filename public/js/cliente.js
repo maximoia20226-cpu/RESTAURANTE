@@ -535,14 +535,14 @@ function openModelFullscreen(product) {
   document.getElementById('modelFullscreen')?.remove();
   const wrap = document.createElement('div');
   wrap.id = 'modelFullscreen';
-  wrap.style.cssText = 'position:fixed;inset:0;z-index:10000;background:radial-gradient(circle at 50% 35%, #f7f8fa, #d9dde5 75%);display:flex;flex-direction:column';
+  wrap.style.cssText = "position:fixed;inset:0;z-index:10000;background:#2b1d12 url('/public/img/table-wood.jpg') center / cover no-repeat;display:flex;flex-direction:column";
   wrap.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 8px">
-      <strong style="color:#1b2330;font-size:.95rem">${escapeHtml(product.name)} · Vista 4D</strong>
-      <button type="button" id="closeModelFullscreen" aria-label="Cerrar" style="border:0;border-radius:50%;width:38px;height:38px;font-size:1.2rem;background:#1b2330;color:#fff;cursor:pointer">×</button>
+      <strong style="color:#fff;font-size:.95rem;text-shadow:0 1px 4px rgba(0,0,0,.65)">${escapeHtml(product.name)} · Vista 4D</strong>
+      <button type="button" id="closeModelFullscreen" aria-label="Cerrar" style="border:0;border-radius:50%;width:38px;height:38px;font-size:1.2rem;background:rgba(20,22,30,.85);color:#fff;cursor:pointer">×</button>
     </div>
     <model-viewer src="${escapeHtml(product.modelUrl)}" alt="${escapeHtml(product.name)}" camera-controls auto-rotate ar ar-modes="webxr scene-viewer quick-look" shadow-intensity="1.4" shadow-softness="0.85" exposure="1.15" tone-mapping="aces" interaction-prompt="none" touch-action="pan-y" style="flex:1;width:100%;min-height:0"></model-viewer>
-    <p style="margin:0;padding:8px 14px calc(12px + env(safe-area-inset-bottom));text-align:center;color:#4b5563;font-size:.75rem">Gira el modelo con el dedo · “Ver en tu espacio” lo muestra en AR</p>
+    <p style="margin:0;padding:8px 14px calc(12px + env(safe-area-inset-bottom));text-align:center;color:#fff;font-size:.75rem;text-shadow:0 1px 4px rgba(0,0,0,.65)">Gira el modelo con el dedo · “Ver en tu espacio” lo muestra en AR</p>
   `;
   document.body.appendChild(wrap);
   document.body.style.overflow = 'hidden';
