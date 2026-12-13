@@ -1,9 +1,10 @@
 -- ============================================================
--- Clonar la configuración de un local: carta, inventario y compras
+-- Clonar la configuración de un local: carta e inventario
 -- Ejecutar después de security-hardening-rpc.sql.
 --
 -- Plantilla = el local activo más antiguo (Restaurant Pro).
 -- Se aplica a los locales nuevos y sirve para rellenar los existentes.
+-- Las compras no se clonan: son gastos y duplicarían la contabilidad.
 -- ============================================================
 
 create or replace function public.template_restaurant_id()
@@ -14,7 +15,8 @@ as $$
 $$;
 revoke all on function public.template_restaurant_id() from public, anon, authenticated;
 
--- Copia carta (categorías + productos), inventario y compras sin duplicar.
+-- Copia carta (categorías + productos) e inventario sin duplicar.
+-- Las compras NO se copian: son registros de gastos y duplicarían la contabilidad.
 create or replace function public.copy_restaurant_setup(p_source uuid, p_target uuid)
 returns jsonb
 language plpgsql security definer set search_path = public
@@ -26,7 +28,6 @@ declare
   v_cats int := 0;
   v_prods int := 0;
   v_inv int := 0;
-  v_purch int := 0;
 begin
   if p_source is null or p_target is null or p_source = p_target then
     raise exception 'Locales inválidos';
@@ -71,23 +72,13 @@ begin
     and not exists (select 1 from public.inventory_items x where x.restaurant_id = p_target and lower(x.name) = lower(i.name));
   get diagnostics v_inv = row_count;
 
-  -- Compras (se omite una idéntica: proveedor + total + fecha).
-  insert into public.purchases (restaurant_id, supplier, total, date, status, notes, created_by)
-  select p_target, pu.supplier, pu.total, pu.date, pu.status, pu.notes, pu.created_by
-  from public.purchases pu
-  where pu.restaurant_id = p_source
-    and not exists (select 1 from public.purchases x
-      where x.restaurant_id = p_target and x.supplier is not distinct from pu.supplier
-        and x.total = pu.total and x.date = pu.date);
-  get diagnostics v_purch = row_count;
-
   -- Limpia categorías vacías del destino que no existen en la plantilla.
   delete from public.categories c
   where c.restaurant_id = p_target
     and not exists (select 1 from public.products p where p.category_id = c.id)
     and not exists (select 1 from public.categories s where s.restaurant_id = p_source and lower(s.name) = lower(c.name));
 
-  return jsonb_build_object('categorias', v_cats, 'productos', v_prods, 'inventario', v_inv, 'compras', v_purch);
+  return jsonb_build_object('categorias', v_cats, 'productos', v_prods, 'inventario', v_inv);
 end;
 $$;
 revoke all on function public.copy_restaurant_setup(uuid, uuid) from public, anon, authenticated;
@@ -178,5 +169,15 @@ begin
     raise notice 'Local %: %', v_dst.name, v_res;
   end loop;
 end $$;
+
+-- Quita compras que se habían duplicado en locales que no son la plantilla.
+delete from public.purchases pu
+where pu.restaurant_id <> public.template_restaurant_id()
+  and exists (
+    select 1 from public.purchases s
+    where s.restaurant_id = public.template_restaurant_id()
+      and s.supplier is not distinct from pu.supplier
+      and s.total = pu.total and s.date = pu.date
+  );
 
 notify pgrst, 'reload schema';
