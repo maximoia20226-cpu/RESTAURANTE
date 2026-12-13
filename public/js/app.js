@@ -77,10 +77,63 @@ function showApp() {
   $('#appShell').hidden = false;
   renderUser();
   renderRestaurantSwitcher();
+  renderTopbarClock();
+  renderTopbarRate();
+  syncUsdRate();
   renderRoleNavigation();
   const hashPage = (location.hash || '').replace('#', '') || defaultPage();
   navigate(hashPage);
   updateBadges();
+}
+
+/* Reloj y tasa del dólar junto al nombre del local. */
+let topbarClockTimer = null;
+function renderTopbarClock() {
+  const el = $('#topClock');
+  if (!el) return;
+  const tick = () => { el.textContent = new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+  tick();
+  if (topbarClockTimer) clearInterval(topbarClockTimer);
+  topbarClockTimer = setInterval(tick, 1000);
+}
+
+function renderTopbarRate() {
+  const el = $('#topRate');
+  if (!el) return;
+  const rate = store.getUsdRate();
+  el.textContent = rate > 0 ? `$1 = Bs. ${rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '';
+  el.title = rate > 0 ? 'Tasa del dólar del local (se actualiza al entrar un administrador)' : 'Sin tasa configurada';
+}
+
+async function fetchUsdRate() {
+  const sources = [
+    // API con CORS abierto (verificado desde el dominio de la app).
+    async () => {
+      const r = await fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json');
+      const j = await r.json();
+      return Number(j.usd?.ves);
+    },
+    // Respaldo: tasa oficial de Venezuela (funciona en redes que permiten CORS).
+    async () => {
+      const r = await fetch('https://ve.dolarapi.com/v1/dolares/oficial');
+      const j = await r.json();
+      return Number(j.promedio || j.precio);
+    },
+  ];
+  for (const src of sources) {
+    try { const v = await src(); if (Number.isFinite(v) && v > 0) return v; } catch { /* siguiente fuente */ }
+  }
+  return 0;
+}
+
+async function syncUsdRate() {
+  // Solo quien administra el local actualiza la tasa; el resto la lee.
+  if (store.isDemo() || !store.canManageLocales()) return;
+  try {
+    const rate = await fetchUsdRate();
+    if (!rate || Math.abs(rate - store.getUsdRate()) < 0.01) return;
+    await store.updateUsdRate(rate);
+  } catch { /* sin conexión a la API: se conserva la tasa guardada */ }
 }
 
 function defaultPage() {
@@ -411,7 +464,7 @@ function bindShellEvents() {
   store.onChange(({ event, detail }) => {
     if (event === 'login') { if (!booted) { booted = true; } showApp(); }
     if (event === 'logout') showLogin();
-    if (event === 'restaurant') renderRestaurantSwitcher();
+    if (event === 'restaurant') { renderRestaurantSwitcher(); renderTopbarRate(); }
     if (shouldPlayStaffNotification(event, detail, store.getRole())) {
       playNotificationSound();
       vibrateNotification();

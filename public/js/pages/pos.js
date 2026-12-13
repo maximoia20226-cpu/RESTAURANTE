@@ -38,7 +38,6 @@ export default {
 
     container.innerHTML = `
       ${pageHeader('Punto de venta', 'Crea pedidos para mesa o para llevar', `
-        <span class="badge badge-soft" id="posClock" style="font-variant-numeric:tabular-nums">--:--:--</span>
         <button class="btn btn-secondary" id="posClear">Vaciar carrito</button>
       `)}
       <div class="pos-layout">
@@ -273,16 +272,12 @@ export default {
       cart = []; renderCart();
     });
 
-    const clockEl = $('#posClock');
-    const tick = () => { if (clockEl) clockEl.textContent = new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
-    tick();
-    const clockTimer = setInterval(tick, 1000);
     const unsubRate = store.onChange(({ event }) => {
       if (event !== 'restaurant') return;
       const next = store.getUsdRate();
       if (next !== usdRate) { usdRate = next; const input = $('#posUsdRate'); if (input) input.value = usdRate; renderCart(); }
     });
 
-    return () => { clearInterval(clockTimer); unsubRate?.(); };
+    return () => { unsubRate?.(); };
   },
 };
