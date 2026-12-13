@@ -525,8 +525,10 @@ class StoreService {
     this.state.isPlatformAdmin = isPlatformAdmin;
     this.state.restaurants = restaurants;
     this.state.restaurant = chosen;
+    // El superadministrador siempre opera con acceso completo, aunque su
+    // membresía en el local tenga un rol limitado (mesero, cajero, etc.).
     this.state.membership = membership
-      ? { id: membership.id, role: membership.role, active: membership.active }
+      ? { id: membership.id, role: isPlatformAdmin ? 'owner' : membership.role, active: membership.active }
       : (isPlatformAdmin && chosen ? { id: null, role: 'owner', active: true } : null);
 
     if (chosen) {
@@ -556,7 +558,9 @@ class StoreService {
     this._caps = null; this._capsRestaurantId = null;
     const { data: row } = await this.sb.from('memberships').select('*')
       .eq('restaurant_id', id).eq('user_id', this.state.user.id).eq('active', true).maybeSingle();
-    this.state.membership = row ? { id: row.id, role: row.role, active: row.active } : { id: null, role: 'owner', active: true };
+    this.state.membership = row
+      ? { id: row.id, role: this.state.isPlatformAdmin ? 'owner' : row.role, active: row.active }
+      : { id: null, role: 'owner', active: true };
     const { data: sub } = await this.sb.from('subscriptions').select('*').eq('restaurant_id', id).maybeSingle();
     this.state.subscription = sub ? toCamel(sub) : null;
     this.subscribeRealtime();
