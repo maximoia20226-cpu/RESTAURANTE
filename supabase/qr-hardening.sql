@@ -221,7 +221,8 @@ end;
 $$;
 grant execute on function public.resolve_table(text, uuid, uuid) to anon, authenticated;
 
--- 1) Aceptar / rechazar un pedido QR desde el panel.
+-- 1) Aceptar / rechazar un pedido QR desde el panel. Solo sala/administración:
+--    cocina no puede confirmar pedidos que no ha visto el mesero.
 create or replace function public.confirm_qr_order(p_order_id uuid)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -229,7 +230,7 @@ declare
 begin
   select * into v_order from public.orders where id = p_order_id for update;
   if not found then raise exception 'Pedido no encontrado'; end if;
-  if not public.has_role(v_order.restaurant_id, array['owner','admin','cashier','waiter','kitchen']) then
+  if not public.has_role(v_order.restaurant_id, array['owner','admin','cashier','waiter']) then
     raise exception 'No autorizado';
   end if;
   if v_order.source <> 'qr' then raise exception 'Este pedido no es de la carta QR'; end if;
@@ -252,7 +253,7 @@ declare
 begin
   select * into v_order from public.orders where id = p_order_id for update;
   if not found then raise exception 'Pedido no encontrado'; end if;
-  if not public.has_role(v_order.restaurant_id, array['owner','admin','cashier','waiter','kitchen']) then
+  if not public.has_role(v_order.restaurant_id, array['owner','admin','cashier','waiter']) then
     raise exception 'No autorizado';
   end if;
   if v_order.source <> 'qr' then raise exception 'Este pedido no es de la carta QR'; end if;

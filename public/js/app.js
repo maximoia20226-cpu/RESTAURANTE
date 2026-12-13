@@ -9,7 +9,7 @@ import {
 import dashboardPage from './pages/dashboard.js';
 import posPage from './pages/pos.js';
 import tablesPage from './pages/tables.js?v=15';
-import kitchenPage from './pages/kitchen.js?v=16';
+import kitchenPage from './pages/kitchen.js?v=17';
 import callsPage from './pages/calls.js?v=15';
 import menuPage from './pages/menu.js';
 import reviewsPage from './pages/reviews.js';
