@@ -50,6 +50,9 @@ export default {
       reserved: tables.filter((t) => t.status === 'reserved').length,
       cleaning: tables.filter((t) => t.status === 'cleaning').length,
     };
+    // Pedidos QR esperando que el mesero confirme que son de clientes sentados.
+    const awaiting = activeOrders.filter((o) => o.source === 'qr' && o.status === 'pending');
+    const canConfirmQr = ctx.can('owner', 'admin', 'waiter', 'cashier');
 
     container.innerHTML = `
       ${pageHeader('Mesas del restaurante', 'Estado del salón en tiempo real', `
@@ -62,6 +65,28 @@ export default {
         <div class="summary-chip"><span>Reservadas</span><strong style="color:var(--color-blue)">${counts.reserved}</strong></div>
         <div class="summary-chip"><span>Limpiando</span><strong>${counts.cleaning}</strong></div>
       </div>
+      ${awaiting.length && canConfirmQr ? `
+      <div class="settings-card" style="border-color:rgba(245,158,11,.45);margin-bottom:16px">
+        <div class="kanban-head" style="padding:0 0 10px"><h3>⏳ Pedidos QR por confirmar</h3><span>${awaiting.length}</span></div>
+        <p style="margin:0 0 10px;font-size:.8rem">Confirma que el pedido es de los clientes sentados en la mesa antes de enviarlo a cocina.</p>
+        ${awaiting.map((o) => {
+          const tbl = tables.find((x) => x.id === o.tableId);
+          return `<div class="kitchen-card pending" style="border-color:rgba(245,158,11,.45);margin-bottom:10px">
+            <div class="kitchen-card-head">
+              <div><strong>#${o.orderNumber} · ${escapeHtml(o.table?.name || 'Sin mesa')}</strong><br><small>${escapeHtml(o.customerName || 'Cliente')} · ${timeAgo(o.createdAt)}${o.clientIp ? ` · IP ${escapeHtml(o.clientIp)}` : ''}</small></div>
+              <span class="badge ${statusClass(tbl?.status || 'available')}">${statusLabel(tbl?.status || 'available')}</span>
+            </div>
+            <div class="kitchen-items">
+              ${(o.items || []).map((i) => `<div class="kitchen-item"><b>${i.quantity}×</b><span>${escapeHtml(i.productName)}</span></div>`).join('')}
+            </div>
+            ${o.notes ? `<div class="kitchen-note">📝 ${escapeHtml(o.notes)}</div>` : ''}
+            <div class="kitchen-card-foot">
+              <button class="btn btn-primary btn-sm" data-confirm-qr="${o.id}">Confirmar y enviar a cocina</button>
+              <button class="btn btn-danger btn-sm" data-reject-qr="${o.id}">Rechazar</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>` : ''}
       <div class="tables-grid">
         ${tables.map((t) => {
           const tOrders = byTable.get(t.id) || [];
@@ -210,7 +235,31 @@ export default {
       });
     };
 
-    container.onclick = (e) => {
+    container.onclick = async (e) => {
+      const confirmQr = e.target.closest('[data-confirm-qr]');
+      if (confirmQr) {
+        try {
+          loading(true);
+          await store.confirmQrOrder(confirmQr.dataset.confirmQr);
+          toast('Pedido confirmado y enviado a cocina', 'success');
+          ctx.refresh();
+        } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+        return;
+      }
+      const rejectQr = e.target.closest('[data-reject-qr]');
+      if (rejectQr) {
+        const ok = await confirmDialog('Rechazar pedido', 'Se cancelará el pedido y ese QR quedará bloqueado 15 minutos. ¿Continuar?', 'Rechazar', true);
+        if (!ok) return;
+        try {
+          loading(true);
+          await store.rejectQrOrder(rejectQr.dataset.rejectQr);
+          toast('Pedido rechazado', 'success');
+          ctx.refresh();
+        } catch (err) { toast(err.message, 'error'); }
+        finally { loading(false); }
+        return;
+      }
       const qrBtn = e.target.closest('[data-qr]');
       const orderBtn = e.target.closest('[data-order]');
       const card = e.target.closest('[data-table]');
