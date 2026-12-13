@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Legal · Restaurant Pro</title>
+  <link rel="icon" href="/public/img/logo.svg" />
+  <style>
+    :root {
+      --bg: #0B0D12; --panel: #12151d; --border: rgba(255,255,255,.09);
+      --text: #F4F6FB; --muted: #A6AEC2; --accent: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; line-height: 1.65; }
+    a { color: var(--accent); }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
+    header.legal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    header.legal-head img { width: 40px; height: 40px; }
+    h1 { font-size: 1.6rem; margin: 0; }
+    .updated { color: var(--muted); font-size: .8rem; margin: 0 0 24px; }
+    nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 32px; }
+    nav.toc a { font-size: .78rem; border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; text-decoration: none; color: var(--text); background: var(--panel); }
+    nav.toc a:hover { border-color: var(--accent); }
+    section { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; margin-bottom: 18px; }
+    h2 { font-size: 1.05rem; margin: 0 0 10px; }
+    h3 { font-size: .85rem; margin: 18px 0 6px; color: var(--accent); }
+    p, li { font-size: .86rem; color: var(--muted); }
+    ul { padding-left: 20px; margin: 8px 0; }
+    strong { color: var(--text); }
+    .fill { background: rgba(245,158,11,.12); border: 1px dashed rgba(245,158,11,.5); border-radius: 6px; padding: 0 6px; color: var(--accent); font-size: .8rem; white-space: nowrap; }
+    .notice { border-color: rgba(245,158,11,.45); }
+    footer.legal-foot { margin-top: 30px; font-size: .75rem; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="legal-head">
+      <img src="/public/img/logo.svg" alt="Logo de Restaurant Pro" />
+      <h1>Legal y privacidad</h1>
+    </header>
+    <p class="updated">Última actualización: 13 de diciembre de 2026</p>
+
+    <nav class="toc" aria-label="Contenido legal">
+      <a href="#empresa">Empresa</a>
+      <a href="#privacidad">Privacidad</a>
+      <a href="#terminos">Términos</a>
+      <a href="#reembolsos">Reembolsos</a>
+      <a href="#cookies">Cookies</a>
+      <a href="#terceros">Terceros</a>
+      <a href="#menores">Menores</a>
+      <a href="#accesibilidad">Accesibilidad</a>
+      <a href="#licencias">Licencias</a>
+      <a href="#datos">Eliminar mis datos</a>
+    </nav>
+
+    <section id="empresa" class="notice">
+      <h2>Datos de la empresa</h2>
+      <p>Responsable del servicio: <span class="fill">RAZÓN SOCIAL</span> · RIF/identificación fiscal: <span class="fill">RIF</span> · Domicilio: <span class="fill">CIUDAD, PAÍS</span> · Correo de contacto: <span class="fill">CORREO DE CONTACTO</span> · Teléfono: <span class="fill">TELÉFONO</span>.</p>
+      <p>Restaurant Pro es una plataforma de gestión para restaurantes. Los datos entre recuadros deben completarse antes de publicar este documento.</p>
+    </section>
+
+    <section id="privacidad">
+      <h2>1. Política de privacidad</h2>
+      <h3>Qué datos tratamos</h3>
+      <ul>
+        <li><strong>Cuenta del personal:</strong> nombre, correo electrónico y rol dentro del local.</li>
+        <li><strong>Pedidos:</strong> productos, cantidades, montos, nombre que indique el cliente y notas. <strong>No almacenamos números de tarjeta</strong>; los pagos con tarjeta los procesa la pasarela correspondiente.</li>
+        <li><strong>Seguridad:</strong> al hacer pedidos por QR guardamos la dirección IP y el navegador para detectar abuso y pedidos falsos.</li>
+        <li><strong>Preferencias:</strong> carrito y elecciones guardadas en tu propio dispositivo (almacenamiento local), no en nuestros servidores.</li>
+      </ul>
+      <h3>Para qué</h3>
+      <p>Prestar el servicio (pedidos, cocina, mesas, pagos), proteger la plataforma contra fraude y abuso, y cumplir obligaciones legales. Nunca vendemos datos personales.</p>
+      <h3>Conservación y derechos</h3>
+      <p>Conservamos los datos mientras la cuenta esté activa y por el tiempo necesario para obligaciones legales o contables. Puedes pedir acceso, corrección, portabilidad o eliminación en <a href="#datos">Eliminar mis datos</a>.</p>
+    </section>
+
+    <section id="terminos">
+      <h2>2. Términos del servicio</h2>
+      <p>El acceso a la plataforma está destinado a restaurantes y su personal, y a comensales que usan la carta QR. Debes usar el servicio de forma lícita, no intentar vulnerarlo ni automatizar pedidos abusivos. Podemos suspender cuentas que incumplan estas reglas. El servicio se ofrece "tal cual", con los mantenimientos anunciados en el producto.</p>
+    </section>
+
+    <section id="reembolsos">
+      <h2>3. Política de reembolso</h2>
+      <p>Los planes de suscripción se cobran por adelantado por cada período. Si el servicio no funcionó correctamente y no pudimos resolverlo, puedes solicitar el reembolso del período no usado escribiendo a <span class="fill">CORREO DE CONTACTO</span>. Los períodos ya disfrutados no son reembolsables. La cancelación de la suscripción se puede pedir por correo o desde el panel en cualquier momento y aplica al final del período pagado.</p>
+    </section>
+
+    <section id="cookies">
+      <h2>4. Cookies y almacenamiento local · 5. Banner de cookies · 6. Consentimiento</h2>
+      <p>La plataforma usa <strong>almacenamiento esencial</strong> en tu dispositivo: la sesión de inicio de sesión, el carrito de la carta, tus preferencias y tu elección de consentimiento. <strong>No usamos cookies de publicidad ni de seguimiento de terceros.</strong></p>
+      <p>Al entrar por primera vez verás un aviso para <strong>aceptar o rechazar</strong> almacenamiento no esencial. Hoy no existe ninguno, así que tu elección no cambia la experiencia; queda guardada y puede modificarse borrando los datos del sitio. Si en el futuro se agregan analíticas o publicidad, solo se cargarán con tu aceptación.</p>
+      <p>Las cookies técnicas necesarias para el funcionamiento de Supabase/Vercel no requieren consentimiento.</p>
+    </section>
+
+    <section id="terceros">
+      <h2>7. Datos innecesarios · 8. SDKs de terceros</h2>
+      <p>Pedimos solo lo necesario para cada función y no recopilamos datos con fines publicitarios. Servicios que intervienen en el funcionamiento:</p>
+      <ul>
+        <li><strong>Supabase</strong> (base de datos, autenticación y almacenamiento) y <strong>Vercel</strong> (alojamiento del sitio).</li>
+        <li><strong>Supabase JS</strong> (MIT) y <strong>@google/model-viewer</strong> (Apache 2.0) para el visor 3D/4D.</li>
+        <li><strong>Stripe</strong> solo si se habilita el pago en línea; en ese caso la tarjeta se ingresa en su propio formulario seguro.</li>
+      </ul>
+      <p>No hay SDKs de analítica ni de publicidad instalados.</p>
+    </section>
+
+    <section id="conducta">
+      <h2>9. Patrones oscuros · 10. Tarifas ocultas · 11. Reseñas · 12. Afirmaciones</h2>
+      <ul>
+        <li><strong>Sin patrones oscuros:</strong> no hay casillas premarcadas ni cancelaciones escondidas; el consentimiento se puede rechazar con la misma facilidad que aceptar.</li>
+        <li><strong>Sin tarifas ocultas:</strong> cada plan muestra su precio completo. Los pedidos del restaurante muestran subtotal, impuesto, servicio y total antes de pagar.</li>
+        <li><strong>Reseñas reales:</strong> solo se puede reseñar un pedido real, identificado con su token; el restaurante puede moderar o eliminar reseñas.</li>
+        <li><strong>Afirmaciones verificadas:</strong> las características de los planes se revisan y se corrigen cuando dejan de ser exactas.</li>
+      </ul>
+    </section>
+
+    <section id="accesibilidad">
+      <h2>13. Texto alternativo · 14. Contraste · 15. Navegación por teclado</h2>
+      <ul>
+        <li><strong>Texto alternativo:</strong> las imágenes informativas llevan <code>alt</code> descriptivo; las decorativas, <code>alt=""</code>.</li>
+        <li><strong>Contraste:</strong> el tema oscuro usa texto claro sobre superficies oscuras pensado para cumplir contraste AA. Si detectas un elemento con poco contraste, repórtalo.</li>
+        <li><strong>Teclado:</strong> se puede navegar con Tab, activar con Enter/Espacio y cerrar ventanas con Escape; los controles son elementos nativos.</li>
+      </ul>
+    </section>
+
+    <section id="menores">
+      <h2>17. Consentimiento de menores</h2>
+      <p>La plataforma es una herramienta de trabajo para restaurantes y no está dirigida a menores de edad. Las cuentas del personal se crean desde un negocio. Si un menor necesita atención médica, de seguridad o de cualquier índole, debe pedir ayuda a un adulto. Si crees que un menor creó una cuenta o hizo un pedido, escribe a <span class="fill">CORREO DE CONTACTO</span> y la eliminaremos.</p>
+    </section>
+
+    <section id="correos">
+      <h2>18. Cancelación de suscripción por correo</h2>
+      <p>Puedes cancelar tu suscripción respondiendo cualquier correo nuestro o escribiendo a <span class="fill">CORREO DE CONTACTO</span> con el asunto "cancelar". No enviamos correos de marketing; los correos son transaccionales (acceso, restablecer contraseña, recibos) y la baja aplica al final del período pagado.</p>
+    </section>
+
+    <section id="licencias">
+      <h2>19. Licencias de imágenes y software</h2>
+      <ul>
+        <li>Fotos de platos: <strong>Pexels</strong> (licencia Pexels, uso gratuito).</li>
+        <li>Modelo 3D de ensalada: <strong>Kenney / Poly Pizza</strong> (CC0, dominio público).</li>
+        <li>Logos e ilustraciones: <strong>Restaurant Pro</strong> (material propio).</li>
+        <li>@google/model-viewer (Apache 2.0), Supabase JS (MIT), Vite/Vercel (según su licencia).</li>
+        <li>No se usan videos de muestra con marca de agua ni material sin licencia.</li>
+      </ul>
+    </section>
+
+    <section id="datos" class="notice">
+      <h2>20. Solicitar eliminación de datos</h2>
+      <p>Para eliminar tus datos:</p>
+      <ul>
+        <li><strong>Comensal:</strong> escribe a <span class="fill">CORREO DE CONTACTO</span> con el nombre del pedido y la fecha; borraremos tus datos personales en un plazo de 30 días, salvo lo exigido por ley (registros contables/fiscales).</li>
+        <li><strong>Personal:</strong> el propietario del local puede desactivar o eliminar tu cuenta desde el panel.</li>
+        <li><strong>Restaurante:</strong> el responsable puede pedir la eliminación completa del local y sus datos.</li>
+      </ul>
+      <p>También puedes borrar el almacenamiento local de tu dispositivo desde tu navegador cuando quieras.</p>
+    </section>
+
+    <footer class="legal-foot">© <span id="year"></span> Restaurant Pro · Documento informativo: no sustituye la asesoría de un abogado.</footer>
+  </main>
+  <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
+</body>
+</html>
