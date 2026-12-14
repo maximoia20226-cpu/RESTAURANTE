@@ -365,6 +365,19 @@ function renderShell() {
     banner.className = 'browse-banner';
     banner.innerHTML = '👋 Estás viendo la carta. Para pedir, escanea el código QR que está en tu mesa.';
     $('#menuView').prepend(banner);
+  } else if (state.table && state.table.status !== 'occupied') {
+    // La mesa aún no la abrió el mesero: el cliente puede tocar el timbre.
+    const banner = document.createElement('div');
+    banner.className = 'browse-banner';
+    banner.innerHTML = '🔔 ¿Aún no te atienden? Toca el timbre para que el mesero abra tu mesa. '
+      + '<button class="btn btn-primary btn-sm" id="openTableBell" type="button">Llamar mesero</button>';
+    $('#menuView').prepend(banner);
+    banner.querySelector('#openTableBell').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      await callWaiter('Abrir mesa');
+      btn.textContent = 'Mesero avisado ✓';
+    });
   }
 }
 
