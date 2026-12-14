@@ -93,6 +93,7 @@ declare
   v_limit int;
   v_count int;
   v_template uuid;
+  v_settings jsonb;
 begin
   if auth.uid() is null then raise exception 'Debes iniciar sesión'; end if;
   if not (
@@ -127,8 +128,16 @@ begin
     v_slug := v_slug || '-' || substr(gen_random_uuid()::text, 1, 4);
   end if;
 
+  -- La configuración del local (pago móvil, abrir mesa, tasa…) viene de la plantilla.
+  v_template := public.template_restaurant_id();
+  v_settings := jsonb_build_object('tip_options', jsonb_build_array(0,10,15,20));
+  if v_template is not null then
+    select coalesce(settings, '{}'::jsonb) into v_settings from public.restaurants where id = v_template;
+    v_settings := v_settings || jsonb_build_object('tip_options', jsonb_build_array(0,10,15,20));
+  end if;
+
   insert into public.restaurants (name, slug, settings)
-  values (v_name, v_slug, jsonb_build_object('tip_options', jsonb_build_array(0,10,15,20)))
+  values (v_name, v_slug, v_settings)
   returning id into v_id;
   insert into public.memberships (restaurant_id, user_id, role) values (v_id, auth.uid(), 'owner');
   -- El plan de prueba inicial lo asigna la propia función, no el cliente.
@@ -136,8 +145,7 @@ begin
   insert into public.subscriptions (restaurant_id, plan_id, status) values (v_id, 'pro', 'trialing');
   perform set_config('app.plan_change_allowed', '', true);
 
-  -- Misma carta, inventario y compras que la plantilla (si existe).
-  v_template := public.template_restaurant_id();
+  -- Misma carta e inventario que la plantilla (si existe).
   if v_template is not null and v_template <> v_id then
     perform public.copy_restaurant_setup(v_template, v_id);
   else
