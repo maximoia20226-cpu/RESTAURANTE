@@ -475,6 +475,12 @@ function bindShellEvents() {
     }
   });
 
+  // Respaldo si el tiempo real se cae: refresca la página en vivo cada 25 s.
+  setInterval(() => {
+    if (document.hidden || document.querySelector('[role=dialog]')) return;
+    if (routes[currentPage]?.live) renderRoute(currentPage);
+  }, 25000);
+
   // `PASSWORD_RECOVERY`: enlace de recuperación válido (expira en Supabase). Reenviar a página de cambio.
   if (store.sb?.auth) {
     store.sb.auth.onAuthStateChange((event) => {

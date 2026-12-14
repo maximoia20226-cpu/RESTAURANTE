@@ -7,6 +7,7 @@ const RESTAURANT_KEY = 'rp_v2_restaurant_id';
 
 const listeners = new Set();
 let realtimeChannel = null;
+let realtimeSeq = 0;
 
 function emit(event = 'change', detail = {}) {
   for (const fn of listeners) {
@@ -571,7 +572,9 @@ class StoreService {
     if (this.demo || !this.sb || !this.state.restaurant) return;
     if (realtimeChannel) this.sb.removeChannel(realtimeChannel);
     const restaurantId = this.state.restaurant.id;
-    let channel = this.sb.channel(`restaurant-${restaurantId}`);
+    // Nombre único: el canal anterior puede tardar en cerrarse y reutilizar el tema rompe la suscripción.
+    realtimeSeq += 1;
+    let channel = this.sb.channel(`restaurant-${restaurantId}-${realtimeSeq}`);
     for (const table of ['orders', 'order_items', 'restaurant_tables', 'waiter_calls', 'reviews', 'payments', 'inventory_items']) {
       channel = channel.on('postgres_changes', {
         event: '*', schema: 'public', table,
