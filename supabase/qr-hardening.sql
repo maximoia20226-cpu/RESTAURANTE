@@ -369,6 +369,7 @@ begin
   select o.payment_status into v_payment_status
   from public.orders o
   where o.table_id = v_table.id
+    and o.status not in ('completed','cancelled')
   order by o.created_at desc, o.id desc
   limit 1;
 
