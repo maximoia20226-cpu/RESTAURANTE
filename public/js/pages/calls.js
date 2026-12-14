@@ -21,7 +21,7 @@ export default {
 
       container.innerHTML = `
         ${pageHeader('Llamados del salón', 'Clientes que necesitan asistencia', `
-          <button class="btn btn-secondary" id="callsSound">${isNotificationSoundEnabled() ? '🔔 Sonido activo' : '🔕 Sonido apagado'}</button>
+          ${ctx.can('owner', 'admin') ? `<button class="btn btn-secondary" id="callsSound">${isNotificationSoundEnabled() ? '🔔 Sonido activo' : '🔕 Sonido apagado'}</button>` : ''}
           ${canEnablePhoneAlerts ? '<button class="btn btn-secondary" id="callsPush">📱 Activar avisos del teléfono</button>' : ''}
           <button class="btn btn-secondary" id="callsRefresh">↻ Actualizar</button>
         `)}
@@ -58,7 +58,9 @@ export default {
       targetCard?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
       $$('[data-filter]').forEach((btn) => btn.addEventListener('click', () => { filter = btn.dataset.filter; render(); }));
-      $('#callsSound').addEventListener('click', () => {
+      // El sonido queda siempre activo; solo el propietario/administrador puede apagarlo.
+    if (!ctx.can('owner', 'admin') && !isNotificationSoundEnabled()) toggleNotificationSound();
+    $('#callsSound')?.addEventListener('click', () => {
         const enabled = toggleNotificationSound();
         $('#callsSound').textContent = enabled ? '🔔 Sonido activo' : '🔕 Sonido apagado';
       });

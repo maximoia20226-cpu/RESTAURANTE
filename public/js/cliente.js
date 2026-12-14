@@ -350,6 +350,7 @@ function renderShell() {
   $('#viewCartBtn').addEventListener('click', openCartSheet);
   $('#backToMenu').addEventListener('click', backToMenu);
   $('#trackerCallWaiter').addEventListener('click', () => callWaiter('Asistencia'));
+  $('#trackerBeer')?.addEventListener('click', () => callWaiter('Otra ronda de cerveza'));
   $('#trackerRequestBill').addEventListener('click', () => requestBill());
   $('#payOnlineBtn').addEventListener('click', openPayment);
   if (planAllows('splitPayments')) $('#splitBillBtn').addEventListener('click', openSplitBill);

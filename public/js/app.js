@@ -10,7 +10,7 @@ import dashboardPage from './pages/dashboard.js';
 import posPage from './pages/pos.js';
 import tablesPage from './pages/tables.js?v=16';
 import kitchenPage from './pages/kitchen.js?v=18';
-import callsPage from './pages/calls.js?v=15';
+import callsPage from './pages/calls.js?v=16';
 import menuPage from './pages/menu.js';
 import reviewsPage from './pages/reviews.js';
 import inventoryPage from './pages/inventory.js';
