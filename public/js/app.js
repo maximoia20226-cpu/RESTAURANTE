@@ -9,7 +9,7 @@ import {
 import dashboardPage from './pages/dashboard.js';
 import posPage from './pages/pos.js';
 import tablesPage from './pages/tables.js?v=16';
-import kitchenPage from './pages/kitchen.js?v=18';
+import kitchenPage from './pages/kitchen.js?v=19';
 import callsPage from './pages/calls.js?v=16';
 import menuPage from './pages/menu.js';
 import reviewsPage from './pages/reviews.js';
@@ -474,12 +474,6 @@ function bindShellEvents() {
       if (routes[currentPage]?.live) renderRoute(currentPage);
     }
   });
-
-  // Respaldo si el tiempo real se cae: refresca la página en vivo cada 25 s.
-  setInterval(() => {
-    if (document.hidden || document.querySelector('[role=dialog]')) return;
-    if (routes[currentPage]?.live) renderRoute(currentPage);
-  }, 25000);
 
   // `PASSWORD_RECOVERY`: enlace de recuperación válido (expira en Supabase). Reenviar a página de cambio.
   if (store.sb?.auth) {

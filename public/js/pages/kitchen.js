@@ -84,6 +84,7 @@ export default {
           loading(true);
           await store.updateKitchenStatus(id, action.dataset.action);
           toast('Comanda actualizada', 'success');
+          ctx.refresh();
         } catch (err) { toast(err.message, 'error'); }
         finally { loading(false); }
         return;
