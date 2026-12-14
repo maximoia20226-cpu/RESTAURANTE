@@ -870,7 +870,7 @@ function renderTracker() {
     </div>`;
   }).join('');
 
-  $('#trackerTotal').textContent = money(total, state.currency);
+  $('#trackerTotal').textContent = remaining > 0 ? `Por pagar ${money(remaining, state.currency)}` : 'Pagado';
   $('#trackerItems').innerHTML = items.length ? items.map((i) => `
     <div class="tracker-item">
       <span><b>${i.quantity}×</b>${escapeHtml(i.productName)}${i.notes ? ` <span class="text-muted" style="font-size:.7rem">· ${escapeHtml(i.notes)}</span>` : ''}</span>
