@@ -651,7 +651,8 @@ function openCartSheet() {
       <div class="sheet-totals" id="sheetTotals"></div>
     `,
     footer: `<button class="btn btn-secondary" data-modal-close>Seguir eligiendo</button>
-             <button class="btn btn-submit-order" id="submitOrder" ${hasTable() ? '' : 'disabled'}>Enviar pedido</button>`,
+             ${state.table && state.table.status !== 'occupied' ? `<button class="btn btn-secondary w-full" id="cartCallWaiter" type="button" style="margin-bottom:8px">🔔 Llamar al mesero para abrir la mesa</button>` : ''}
+        <button class="btn btn-submit-order" id="submitOrder" ${hasTable() ? '' : 'disabled'}>Enviar pedido</button>`,
   });
 
   const refresh = () => {
@@ -702,6 +703,7 @@ function openCartSheet() {
   });
 
   overlay.querySelector('#submitOrder').addEventListener('click', submitOrder);
+  overlay.querySelector('#cartCallWaiter')?.addEventListener('click', () => callWaiter('Abrir mesa'));
   refresh();
 }
 
