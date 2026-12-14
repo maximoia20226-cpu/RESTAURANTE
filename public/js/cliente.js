@@ -858,7 +858,8 @@ function renderTracker() {
   $('#trackerIcon').textContent = HERO[step].icon;
   $('#trackerTitle').textContent = HERO[step].title;
   $('#trackerSubtitle').textContent = HERO[step].subtitle;
-  $('#trackerOrderPill').textContent = `Pedido #${order.orderNumber || '—'}`;
+  const hora = order.createdAt ? new Date(order.createdAt).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }) : '';
+  $('#trackerOrderPill').textContent = `Pedido #${order.orderNumber || '—'}${hora ? ` · ${hora}` : ''}`;
 
   $('#trackerTimeline').innerHTML = STEPS.map((s, i) => {
     const cls = i < step ? 'done' : i === step ? 'active' : '';

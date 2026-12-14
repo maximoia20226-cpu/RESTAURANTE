@@ -123,7 +123,7 @@ export default {
           </div>
           <div class="settings-row" style="margin-top:8px"><span class="label">Total</span><span class="value" style="font-size:1.1rem">${money(latest.total, currency)}</span></div>
           <div class="settings-row"><span class="label">Pago</span><span class="badge ${statusClass(latest.paymentStatus)}">${statusLabel(latest.paymentStatus)}</span></div>
-          <div class="settings-row"><span class="label">Creado</span><span class="value">${timeAgo(latest.createdAt)}</span></div>
+          <div class="settings-row"><span class="label">Creado</span><span class="value">${timeAgo(latest.createdAt)} · ${new Date(latest.createdAt).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}</span></div>
         ` : '<p class="confirm-text" style="margin-top:16px">Esta mesa no tiene pedidos abiertos.</p>'}
       `;
       const footer = `

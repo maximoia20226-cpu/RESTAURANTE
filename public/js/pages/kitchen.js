@@ -25,12 +25,15 @@ export default {
     ];
     const canCollect = ctx.can('owner', 'admin', 'cashier');
     const canEnablePhoneAlerts = !store.isDemo() && store.getRole() === 'kitchen';
+    const canManageSound = ctx.can('owner', 'admin');
+    // El sonido queda siempre activo; solo el propietario/administrador puede apagarlo.
+    if (!canManageSound && !isNotificationSoundEnabled()) toggleNotificationSound();
 
     const byStatus = (status) => activeConfirmed.filter((o) => (o.kitchenStatus || o.status) === status);
 
     container.innerHTML = `
       ${pageHeader('Cocina en vivo', 'Las comandas se actualizan automáticamente', `
-        <button class="btn btn-secondary" id="kitchenSound">${isNotificationSoundEnabled() ? '🔔 Sonido activo' : '🔕 Sonido apagado'}</button>
+        ${canManageSound ? `<button class="btn btn-secondary" id="kitchenSound">${isNotificationSoundEnabled() ? '🔔 Sonido activo' : '🔕 Sonido apagado'}</button>` : ''}
         ${canEnablePhoneAlerts ? '<button class="btn btn-secondary" id="kitchenPush">📱 Activar avisos del teléfono</button>' : ''}
         <button class="btn btn-secondary" id="kitchenRefresh">↻ Actualizar</button>
       `)}
@@ -96,7 +99,7 @@ export default {
       }
     };
 
-    $('#kitchenSound').addEventListener('click', () => {
+    $('#kitchenSound')?.addEventListener('click', () => {
       const enabled = toggleNotificationSound();
       $('#kitchenSound').textContent = enabled ? '🔔 Sonido activo' : '🔕 Sonido apagado';
     });
