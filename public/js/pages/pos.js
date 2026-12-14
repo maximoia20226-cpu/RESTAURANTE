@@ -76,7 +76,7 @@ export default {
             <div class="summary-row"><span>Propina</span><span id="posTip">${money(0, currency)}</span></div>
             <div class="summary-row"><span>Descuento</span><span id="posDiscount">-${money(0, currency)}</span></div>
             <div class="summary-row total"><span>Total</span><span id="posTotal">${money(0, currency)}</span></div>
-            <div class="summary-row" style="justify-content:flex-end"><span id="posTotalBs" class="text-muted" style="font-size:.8rem">≈ ${formatBs(0)}</span></div>
+            <div class="summary-row" style="justify-content:flex-end"><span id="posTotalBs" style="font-size:.8rem;color:var(--primary);font-weight:700">≈ ${formatBs(0)}</span></div>
           </div>
           <div class="pos-cart-actions">
             <div class="pos-cart-fields">
