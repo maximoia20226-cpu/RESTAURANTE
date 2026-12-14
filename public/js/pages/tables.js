@@ -1,5 +1,5 @@
 import { store } from '../store.js';
-import { openCheckout } from '../checkout.js';
+import { openCheckout, PAYMENT_METHODS } from '../checkout.js';
 import {
   $, $$, escapeHtml, money, pageHeader, toast, loading, modal, confirmDialog,
   statusLabel, statusClass, timeAgo, emptyState, copyText,
@@ -132,7 +132,9 @@ export default {
         ${table.status !== 'occupied' ? '<button class="btn btn-secondary" id="tableOpenBtn">Abrir mesa</button>' : ''}
         ${table.status === 'occupied' && !tOrders.length ? '<button class="btn btn-secondary" id="tableCloseBtn">Cerrar mesa</button>' : ''}
         ${latest ? `<button class="btn btn-secondary" id="tableQrBtn">Ver QR</button>
-                    ${ctx.can('owner', 'admin', 'cashier') ? `<button class="btn btn-success" id="tableCheckout">Cobrar ${money(latest.total, currency)}</button>` : ''}` : ''}
+                    ${ctx.can('owner', 'admin', 'cashier') ? (tOrders.length > 1
+                      ? `<button class="btn btn-success" id="tableCheckoutAll">Cobrar mesa ${money(tOrders.reduce((s, o) => s + Number(o.total || 0), 0), currency)}</button>`
+                      : `<button class="btn btn-success" id="tableCheckout">Cobrar ${money(latest.total, currency)}</button>`) : ''}` : ''}
         <button class="btn btn-primary" id="tableNewOrder">${latest ? 'Nueva comanda' : 'Abrir comanda'}</button>
       `;
       const overlay = modal.open({ title: table.name, body, footer, size: 'md' });
@@ -170,6 +172,33 @@ export default {
           await openCheckout(order, { currency, onDone: () => ctx.refresh() });
         } catch (err) { toast(err.message, 'error'); }
         finally { loading(false); }
+      });
+      overlay.querySelector('#tableCheckoutAll')?.addEventListener('click', () => {
+        const granTotal = tOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+        modal.open({
+          title: `Cobrar ${table.name}`,
+          size: 'sm',
+          body: `<p class="confirm-text">Se cobrarán <strong>${tOrders.length} pedidos</strong> por un total de <strong>${money(granTotal, currency)}</strong>.</p>
+            <div class="form-group" style="margin-top:12px"><label class="form-label">Método de pago</label>
+            <select class="form-select" id="chargeAllMethod">${PAYMENT_METHODS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>`,
+          footer: `<button class="btn btn-secondary" data-modal-close>Cancelar</button><button class="btn btn-success" id="chargeAllConfirm">Cobrar todo</button>`,
+        });
+        $('#chargeAllConfirm').addEventListener('click', async () => {
+          const method = $('#chargeAllMethod').value;
+          try {
+            loading(true);
+            for (const o of [...tOrders].reverse()) {
+              const full = await store.getOrder(o.id);
+              const paid = (full.payments || []).filter((x) => x.status === 'completed').reduce((s, x) => s + Number(x.amount || 0), 0);
+              const pending = Math.max(Number(full.total || 0) - paid, 0);
+              if (pending > 0.009) await store.addPayment(o.id, pending, method, `Mesa ${table.name}`);
+            }
+            modal.close();
+            toast('Mesa cobrada por completo', 'success');
+            ctx.refresh();
+          } catch (err) { toast(err.message, 'error'); }
+          finally { loading(false); }
+        });
       });
     };
 
