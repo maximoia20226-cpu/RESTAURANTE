@@ -116,15 +116,16 @@ export default {
         <div class="settings-row"><span class="label">Estado</span><span class="badge ${statusClass(table.status)}">${statusLabel(table.status)}</span></div>
         <div class="settings-row"><span class="label">Capacidad</span><span class="value">${table.seats} personas</span></div>
         <div class="settings-row"><span class="label">Pedidos abiertos</span><span class="value">${tOrders.length}</span></div>
-        ${latest ? `
-          <div class="panel-head" style="margin-top:18px"><h3 class="panel-title">Pedido #${latest.orderNumber}</h3><span class="badge ${statusClass(latest.status)}">${statusLabel(latest.status)}</span></div>
-          <div class="mini-list">
-            ${(latest.items || []).map((i) => `<div class="mini-list-row"><span class="left">${i.quantity}× ${escapeHtml(i.productName)}</span><strong>${money(i.unitPrice * i.quantity, currency)}</strong></div>`).join('')}
-          </div>
-          <div class="settings-row" style="margin-top:8px"><span class="label">Total</span><span class="value" style="font-size:1.1rem">${money(latest.total, currency)}</span></div>
-          <div class="settings-row"><span class="label">Pago</span><span class="badge ${statusClass(latest.paymentStatus)}">${statusLabel(latest.paymentStatus)}</span></div>
-          <div class="settings-row"><span class="label">Creado</span><span class="value">${timeAgo(latest.createdAt)} · ${new Date(latest.createdAt).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}</span></div>
-        ` : '<p class="confirm-text" style="margin-top:16px">Esta mesa no tiene pedidos abiertos.</p>'}
+        ${tOrders.length ? tOrders.map((order, idx) => `
+          <div style="${idx ? 'margin-top:16px;padding-top:14px;border-top:1px dashed var(--border-subtle)' : 'margin-top:18px'}">
+            <div class="panel-head"><h3 class="panel-title">Pedido #${order.orderNumber}</h3><span class="badge ${statusClass(order.status)}">${statusLabel(order.status)}</span></div>
+            <div class="text-muted" style="font-size:.72rem;margin:2px 0 8px">🕐 ${new Date(order.createdAt).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })} · ${timeAgo(order.createdAt)} · ${escapeHtml(order.customerName || 'Cliente')}</div>
+            <div class="mini-list">
+              ${(order.items || []).map((i) => `<div class="mini-list-row"><span class="left">${i.quantity}× ${escapeHtml(i.productName)}</span><strong>${money(i.unitPrice * i.quantity, currency)}</strong></div>`).join('')}
+            </div>
+            <div class="settings-row" style="margin-top:8px"><span class="label">Total</span><span class="value" style="font-size:1.1rem">${money(order.total, currency)}</span></div>
+            <div class="settings-row"><span class="label">Pago</span><span class="badge ${statusClass(order.paymentStatus)}">${statusLabel(order.paymentStatus)}</span></div>
+          </div>`).join('') : '<p class="confirm-text" style="margin-top:16px">Esta mesa no tiene pedidos abiertos.</p>'}
       `;
       const footer = `
         <button class="btn btn-secondary" data-modal-close>Cerrar</button>
