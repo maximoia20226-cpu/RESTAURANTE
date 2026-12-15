@@ -106,9 +106,14 @@ function renderClosedSaleScreen() {
   $('#clientApp').innerHTML = `<div class="client-error">
     <div class="error-icon">✅</div>
     <h2>Venta cerrada</h2>
-    <p>El pago ya fue confirmado. Para volver a ver la carta, escanea nuevamente el código QR de tu mesa.</p>
+    <p>El pago ya fue confirmado. Puedes volver a abrir la carta para una nueva ronda.</p>
+    <button class="btn btn-primary" id="reopenMenuBtn" type="button" style="margin-top:14px">Ver la carta</button>
   </div>`;
   $('#clientCartBar').classList.remove('show');
+  $('#reopenMenuBtn')?.addEventListener('click', () => {
+    try { localStorage.removeItem(CLOSED_SALE_KEY); localStorage.removeItem(trackKey()); } catch { /* sin memoria */ }
+    location.reload();
+  });
 }
 
 async function init() {
